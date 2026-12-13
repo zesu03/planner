@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
-import { PRAYERS, PRAYER_COLORS, VOLUNTARY_PRAYERS } from "../lib/constants";
+import { useCallback, useEffect, useState } from "react";
+import { PRAYERS, FARD_PRAYERS, PRAYER_COLORS, VOLUNTARY_PRAYERS, TARAWIH } from "../lib/constants";
+import Modal from "../components/Modal";
+import { hijriLabel, isTarawihNight, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX } from "../lib/ramadan";
 import { PrayerIcon, Icon } from "../components/icons";
 import { localDateStr, addDaysToStr } from "../lib/dates";
 import { currentPrayerWindow, prayerDisplayName, prayerWindowRemaining, fmtMinsLeft, WINDOW_ENDING_SOON_MINS } from "../lib/prayer";
@@ -14,6 +16,14 @@ import {
 } from "../lib/notifications";
 import { S, ON_PRAYER_COLOR, ink } from "../lib/styles";
 
+// Hijri-offset choices for the moon-sighting adjustment.
+const HIJRI_OFFSETS = Array.from(
+  { length: HIJRI_OFFSET_MAX - HIJRI_OFFSET_MIN + 1 },
+  (_, i) => HIJRI_OFFSET_MIN + i,
+);
+const hijriOffsetLabel = (n) =>
+  n === 0 ? "Umm al-Qura (no change)" : `${n > 0 ? "+" : "−"}${Math.abs(n)} day${Math.abs(n) === 1 ? "" : "s"}`;
+
 // Arabic name + time-of-day descriptor per prayer, for the row subtitles.
 const PRAYER_META = {
   Fajr: { ar: "فجر", phase: "Dawn" },
@@ -26,8 +36,9 @@ const PRAYER_META = {
 };
 
 // Prayer tab — the daily worship screen. A serene single column: a calm
-// next-prayer hero, the five fard prayers as aligned rows, then Tahajjud,
-// the 7-day tracker (retro-logging) and reminders. Qaza make-up management
+// next-prayer hero, the five fard prayers as aligned rows, then the 7-day
+// tracker (retro-logging, Tahajjud included) and one "Prayer settings" row
+// (reminders, calculation, jamāʿah behind a dialog). Qaza make-up management
 // lives in the Mizan tab now, so this stays focused on today.
 export default function Prayer({
   prayerTimes,
@@ -60,6 +71,11 @@ export default function Prayer({
   canMarkPrayer,
   canMarkPrayerOnDay,
   prayerStreak,
+  // Ramadan mode: today's status (lib/ramadan ramadanStatus, or null) and the
+  // user's Hijri moon-sighting offset + its setter (settings.hijriOffset).
+  ramadan = null,
+  hijriOffset = 0,
+  setHijriOffset,
   notifications,
   updateNotifications,
 }) {
@@ -89,10 +105,25 @@ export default function Prayer({
   // chime + haptic + a brief burst on the row. `burstKey` drives the
   // animation; it auto-clears so the row settles back.
   const [burstKey, setBurstKey] = useState(null);
-  const [jamaahOpen, setJamaahOpen] = useState(false);
-  const [calcOpen, setCalcOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Stable: Modal's focus effect depends on onClose, and this view re-renders
+  // every 30s (and on each settings write) — a fresh function would yank focus
+  // back to the dialog's first control mid-edit.
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const methodName = CALC_METHODS.find((m) => m.id === prayerMethod)?.name;
   const schoolLabel = ASR_SCHOOLS.find((s) => s.id === prayerSchool)?.label;
+  const jamaahCount = FARD_PRAYERS.filter((p) => jamaahTimes?.[p]).length;
+  const settingsSummary = [
+    notifications?.prayer?.enabled === true ? "Reminders on" : "Reminders off",
+    schoolLabel ? `${schoolLabel} Asr` : null,
+    jamaahCount ? `${jamaahCount} jamāʿah time${jamaahCount === 1 ? "" : "s"}` : null,
+    hijriOffset ? `Hijri ${hijriOffset > 0 ? "+" : "−"}${Math.abs(hijriOffset)}` : null,
+    methodName,
+  ].filter(Boolean).join(" · ");
+
+  // Ramadan: from the eve of 1 Ramadan to the last day, the 7-day tracker gains
+  // a Tarawih row (off on Eid and the rest of the year).
+  const tarawihSeason = !!ramadan && ramadan.kind !== "eid";
   function markPrayer(p) {
     const wasDone = prayerDoneToday ? prayerDoneToday(p) : false;
     togglePrayerLog(p);
@@ -134,7 +165,8 @@ export default function Prayer({
               <button onClick={() => setEditingCity(true)} style={{ fontSize: 14 }}>Change location</button>
             </div>
           </div>
-          <SevenDayTracker prayerLog={prayerLog} togglePrayerLogOnDay={togglePrayerLogOnDay} canMarkPrayerOnDay={canMarkPrayerOnDay} />
+          <SevenDayTracker prayerLog={prayerLog} togglePrayerLogOnDay={togglePrayerLogOnDay} canMarkPrayerOnDay={canMarkPrayerOnDay}
+            prayerTimes={prayerTimes} tarawihSeason={tarawihSeason} hijriOffset={hijriOffset} />
         </>
       )}
       {showCityForm && (
@@ -257,229 +289,244 @@ export default function Prayer({
             })}
           </div>
 
-          {/* Voluntary night prayer (Tahajjud). Nafl — never enters qaza and
-              never counts towards Prayer Health. Shows the start of the last
-              third of the night when available, plus a streak and a 7-day
-              strip. Tap tonight's cell to log it. */}
-          {VOLUNTARY_PRAYERS.map((vp) => {
-            const color = PRAYER_COLORS[vp];
-            const streak = prayerStreak(vp);
-            const done = prayerDoneToday(vp);
-            const lastThird = prayerTimes?.Lastthird;
-            const days = Array.from({ length: 7 }).map((_, i) => {
-              const d = new Date();
-              d.setDate(d.getDate() - 6 + i);
-              return localDateStr(d);
-            });
-            const todayKey = localDateStr();
-            return (
-              <div key={vp} style={{ ...S.card, marginBottom: 14, position: "relative", overflow: "hidden" }}>
-                <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: color, opacity: done ? 1 : 0.55 }} />
-                <div style={{ display: "flex", alignItems: "center", marginBottom: 10, gap: 10, paddingLeft: 8 }}>
-                  <span style={{
-                    fontSize: 18, width: 32, height: 32, borderRadius: 10,
-                    background: color + "22", display: "flex",
-                    alignItems: "center", justifyContent: "center", flexShrink: 0,
-                  }}><PrayerIcon name={vp} size={18} /></span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 500, color: ink(color) }}>Voluntary · {vp}</div>
-                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
-                      {lastThird ? `Best after ${lastThird} (last third of the night)` : "Pray in the last third of the night"}
-                      {streak > 0 && (<> · <Icon name="flame" size={12} style={{ verticalAlign: "-2px", color: "var(--gold)" }} /> {streak} day streak</>)}
-                    </div>
-                  </div>
-                </div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 8, paddingLeft: 8 }}>
-                  Tap tonight&apos;s cell to log it.
-                </div>
-                <div style={{ display: "flex", gap: 4, paddingLeft: 8 }}>
-                  {days.map((d) => {
-                    const dDone = (prayerLog[vp] || []).includes(d);
-                    const isToday = d === todayKey;
-                    // Can't log a night prayer before its window opens (tonight's
-                    // Tahajjud is gated on Isha). Disable rather than silently
-                    // no-op inside togglePrayerLogOnDay.
-                    const markable = dDone || !canMarkPrayerOnDay || canMarkPrayerOnDay(vp, d);
-                    const title = !markable
-                      ? `${vp} hasn't started yet on ${d}`
-                      : dDone
-                        ? `${vp} prayed on ${d} — tap to unmark`
-                        : `Mark ${vp} as prayed on ${d}`;
-                    return (
-                      <button key={d}
-                        onClick={() => markable && togglePrayerLogOnDay && togglePrayerLogOnDay(vp, d)}
-                        aria-disabled={!markable || undefined}
-                        aria-label={title}
-                        title={title}
-                        style={{
-                          flex: 1,
-                          height: 22,
-                          padding: 0,
-                          borderRadius: 4,
-                          background: dDone ? color : "var(--color-background-secondary)",
-                          border: `0.5px solid ${dDone ? color : isToday ? "var(--color-border-secondary)" : "var(--color-border-tertiary)"}`,
-                          color: dDone ? "#fff" : "var(--text-muted)",
-                          fontSize: 11,
-                          opacity: markable ? 1 : 0.4,
-                          cursor: markable ? "pointer" : "default",
-                        }}>
-                        {dDone ? "✓" : ""}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-
           {/* 7-day tracker — retro-log a prayer you did but forgot to mark.
               Toggling a settled day adjusts qaza (handled in Planner). */}
-          <SevenDayTracker prayerLog={prayerLog} togglePrayerLogOnDay={togglePrayerLogOnDay} canMarkPrayerOnDay={canMarkPrayerOnDay} />
+          <SevenDayTracker prayerLog={prayerLog} togglePrayerLogOnDay={togglePrayerLogOnDay} canMarkPrayerOnDay={canMarkPrayerOnDay}
+            prayerTimes={prayerTimes} tarawihSeason={tarawihSeason} hijriOffset={hijriOffset} />
 
-          {/* Jamāʿah (congregation) times — optional. When set, they override
-              the Aladhan start time as what the focus timer counts down to
-              (the mosque's jamāʿah is later than the window start). Collapsed by
-              default so the page stays calm. */}
-          {setJamaahTime && (
-            <div style={{ ...S.card, marginBottom: 14 }}>
-              <button type="button" onClick={() => setJamaahOpen((o) => !o)} aria-expanded={jamaahOpen}
-                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, width: "100%", background: "transparent", border: "none", cursor: "pointer", padding: 0, textAlign: "left", color: "var(--text-primary)" }}>
-                <span style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
-                  <span className="serif" style={{ fontSize: 16, fontWeight: 600 }}>Jamāʿah times</span>
-                  <span style={{ fontSize: 12, color: "var(--text-muted)" }}>· optional</span>
-                </span>
-                <span aria-hidden style={{ fontSize: 18, color: "var(--text-muted)", lineHeight: 1, transition: "transform 0.15s ease", transform: jamaahOpen ? "rotate(45deg)" : "none" }}>+</span>
-              </button>
-              {jamaahOpen && (
-                <div style={{ marginTop: 12 }}>
-                  <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 12, lineHeight: 1.5 }}>
-                    Your mosque&apos;s congregation times. When a focus session is running, the timer nudges you as jamāʿah approaches — using these instead of the prayer&apos;s start time.
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    {["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].map((p) => {
-                      const color = PRAYER_COLORS[p];
-                      const start = typeof prayerTimes?.[p] === "string" ? prayerTimes[p].replace(/\s*\(.+?\)\s*$/, "").trim() : null;
-                      const val = jamaahTimes?.[p] || "";
-                      const isSet = !!val;
-                      const jm = isSet ? toMinutes(val) : null;
-                      const sm = start ? toMinutes(start) : null;
-                      const offset = jm != null && sm != null ? jm - sm : null;
-                      return (
-                        <div key={p} style={{
-                          display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap",
-                          padding: "10px 12px",
-                          borderRadius: "var(--border-radius-md)",
-                          background: isSet ? `color-mix(in srgb, ${color} 9%, var(--bg-card))` : "var(--color-background-secondary)",
-                          border: `0.5px solid ${isSet ? `color-mix(in srgb, ${color} 45%, transparent)` : "var(--color-border-tertiary)"}`,
-                          transition: "background 0.2s, border-color 0.2s",
-                        }}>
-                          <span style={{
-                            width: 32, height: 32, borderRadius: 9, flexShrink: 0,
-                            display: "flex", alignItems: "center", justifyContent: "center",
-                            background: `color-mix(in srgb, ${color} 16%, transparent)`, color: ink(color),
-                          }}><PrayerIcon name={p} size={16} /></span>
-                          <div style={{ flex: "1 1 auto", minWidth: 0 }}>
-                            <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text-primary)" }}>{p}</div>
-                            <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>
-                              {start ? `Starts ${start}` : "Start time —"}
-                              {offset != null && offset > 0 && (
-                                <span style={{ color: ink(color) }}> · jamāʿah +{offset} min</span>
-                              )}
-                            </div>
-                          </div>
-                          <input type="time" value={val}
-                            onChange={(e) => setJamaahTime(p, e.target.value)}
-                            aria-label={`${p} jamāʿah time`}
-                            style={{
-                              width: 132, flexShrink: 0, fontSize: 15,
-                              padding: "7px 10px", textAlign: "center",
-                              color: isSet ? "var(--text-primary)" : "var(--text-muted)",
-                              borderColor: isSet ? `color-mix(in srgb, ${color} 50%, transparent)` : undefined,
-                              background: isSet ? `color-mix(in srgb, ${color} 6%, var(--input-bg))` : undefined,
-                            }} />
-                          <div style={{ width: 30, flexShrink: 0, display: "flex", justifyContent: "center" }}>
-                            {isSet && (
-                              <button type="button" onClick={() => setJamaahTime(p, "")}
-                                aria-label={`Clear ${p} jamāʿah time`} title="Clear"
-                                style={{
-                                  width: 30, height: 30, padding: 0,
-                                  display: "flex", alignItems: "center", justifyContent: "center",
-                                  borderRadius: 8, background: "transparent",
-                                  border: "0.5px solid var(--color-border-tertiary)",
-                                  color: "var(--text-muted)", cursor: "pointer",
-                                }}>
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
+          {/* Prayer settings — reminders, calculation and jamāʿah times. Set
+              once and rarely touched, so they sit behind ONE summary row that
+              opens a dialog, instead of three cards on the daily screen. */}
+          <button type="button" onClick={() => setSettingsOpen(true)} aria-haspopup="dialog"
+            style={{
+              ...S.card, marginBottom: 14, width: "100%", minHeight: 0,
+              display: "flex", alignItems: "center", gap: 12,
+              textAlign: "left", cursor: "pointer", color: "var(--text-primary)",
+            }}>
+            <span style={{ display: "flex", color: "var(--text-secondary)", flexShrink: 0 }}><Icon name="settings" size={18} /></span>
+            <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flex: 1 }}>
+              <span className="serif" style={{ fontSize: 16, fontWeight: 600 }}>Prayer settings</span>
+              <span style={{ fontSize: 12, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {settingsSummary}
+              </span>
+            </span>
+            <span aria-hidden style={{ fontSize: 20, color: "var(--text-muted)", lineHeight: 1 }}>›</span>
+          </button>
 
-          {/* Calculation method + Asr madhab — its own discoverable card
-              (used to be buried inside the change-location form). Method sets
-              the Fajr/Isha angle convention; Asr school picks the shadow-length
-              rule (Ḥanafī = later Asr). Changing either re-fetches in place.
-              Collapsed by default with a summary so the page stays calm. */}
-          {setPrayerCalc && (
-            <div style={{ ...S.card, marginBottom: 14 }}>
-              <button type="button" onClick={() => setCalcOpen((o) => !o)} aria-expanded={calcOpen}
-                style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, width: "100%", background: "transparent", border: "none", cursor: "pointer", padding: 0, textAlign: "left", color: "var(--text-primary)" }}>
-                <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                  <span className="serif" style={{ fontSize: 16, fontWeight: 600 }}>Calculation method</span>
-                  <span style={{ fontSize: 12, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {[methodName, schoolLabel ? `${schoolLabel} Asr` : null].filter(Boolean).join(" · ") || "Choose how times are computed"}
-                  </span>
-                </span>
-                <span aria-hidden style={{ fontSize: 18, color: "var(--text-muted)", lineHeight: 1, transition: "transform 0.15s ease", transform: calcOpen ? "rotate(45deg)" : "none" }}>+</span>
-              </button>
-              {calcOpen && (
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginTop: 12 }}>
+          <Modal open={settingsOpen} onClose={closeSettings} title="Prayer settings" maxWidth={600}>
+            <RemindersPanel
+              notifications={notifications}
+              updateNotifications={updateNotifications}
+              bare
+            />
+
+            {/* Calculation method + Asr madhab + Hijri offset. Method sets the
+                Fajr/Isha angle convention; Asr school picks the shadow-length
+                rule (Ḥanafī = later Asr). Changing either re-fetches in place. */}
+            {setPrayerCalc && (
+              <SettingsSection title="Calculation">
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <div>
-                    <label style={{ fontSize: 14, color: "var(--text-secondary)", display: "block", marginBottom: 4 }}>Calculation method</label>
-                    <select value={prayerMethod}
+                    <label htmlFor="calc-method" style={{ fontSize: 14, color: "var(--text-secondary)", display: "block", marginBottom: 4 }}>Calculation method</label>
+                    <select id="calc-method" value={prayerMethod}
                       onChange={(e) => setPrayerCalc(Number(e.target.value), prayerSchool)}
                       style={{ width: "100%", boxSizing: "border-box", fontSize: 15 }}>
                       {CALC_METHODS.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                     </select>
                   </div>
                   <div>
-                    <label style={{ fontSize: 14, color: "var(--text-secondary)", display: "block", marginBottom: 4 }}>Asr (madhab)</label>
-                    <select value={prayerSchool}
+                    <label htmlFor="calc-school" style={{ fontSize: 14, color: "var(--text-secondary)", display: "block", marginBottom: 4 }}>Asr (madhab)</label>
+                    <select id="calc-school" value={prayerSchool}
                       onChange={(e) => setPrayerCalc(prayerMethod, Number(e.target.value))}
                       style={{ width: "100%", boxSizing: "border-box", fontSize: 15 }}>
                       {ASR_SCHOOLS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
                     </select>
                   </div>
+                  {/* Hijri date offset — local moon sighting can start a month a
+                      day or two off the Umm al-Qura calendar. Drives the header
+                      date and when Ramadan mode switches on and off. */}
+                  {setHijriOffset && (
+                    <div style={{ gridColumn: "1 / -1" }}>
+                      <label htmlFor="hijri-offset" style={{ fontSize: 14, color: "var(--text-secondary)", display: "block", marginBottom: 4 }}>Hijri date (moon sighting)</label>
+                      <select id="hijri-offset" value={hijriOffset}
+                        onChange={(e) => setHijriOffset(Number(e.target.value))}
+                        style={{ width: "100%", boxSizing: "border-box", fontSize: 15 }}>
+                        {HIJRI_OFFSETS.map((n) => <option key={n} value={n}>{hijriOffsetLabel(n)}</option>)}
+                      </select>
+                      {hijriLabel(localDateStr(), hijriOffset) && (
+                        <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 4 }}>
+                          Today is {hijriLabel(localDateStr(), hijriOffset)}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
+              </SettingsSection>
+            )}
 
-          <RemindersPanel
-            notifications={notifications}
-            updateNotifications={updateNotifications}
-          />
+            {/* Jamāʿah (congregation) times — optional. When set, they override
+                the Aladhan start time as what the focus timer counts down to
+                (the mosque's jamāʿah is later than the window start). */}
+            {setJamaahTime && (
+              <SettingsSection title="Jamāʿah times" hint="Optional. Your mosque's congregation times — while a focus session runs, the timer nudges you as jamāʿah approaches, using these instead of the prayer's start time.">
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].map((p) => {
+                  const color = PRAYER_COLORS[p];
+                  const start = typeof prayerTimes?.[p] === "string" ? prayerTimes[p].replace(/\s*\(.+?\)\s*$/, "").trim() : null;
+                  const val = jamaahTimes?.[p] || "";
+                  const isSet = !!val;
+                  const jm = isSet ? toMinutes(val) : null;
+                  const sm = start ? toMinutes(start) : null;
+                  const offset = jm != null && sm != null ? jm - sm : null;
+                  return (
+                    <div key={p} style={{
+                      display: "flex", alignItems: "center", gap: 10,
+                      padding: "10px 12px",
+                      borderRadius: "var(--border-radius-md)",
+                      background: isSet ? `color-mix(in srgb, ${color} 9%, var(--bg-card))` : "var(--color-background-secondary)",
+                      border: `0.5px solid ${isSet ? `color-mix(in srgb, ${color} 45%, transparent)` : "var(--color-border-tertiary)"}`,
+                      transition: "background 0.2s, border-color 0.2s",
+                    }}>
+                      <span style={{
+                        width: 32, height: 32, borderRadius: 9, flexShrink: 0,
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        background: `color-mix(in srgb, ${color} 16%, transparent)`, color: ink(color),
+                      }}><PrayerIcon name={p} size={16} /></span>
+                      <div style={{ flex: "1 1 0", minWidth: 0 }}>
+                        <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text-primary)" }}>{p}</div>
+                        <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>
+                          {start ? `Starts ${start}` : "Start time —"}
+                          {offset != null && offset > 0 && (
+                            <span style={{ color: ink(color) }}> · jamāʿah +{offset} min</span>
+                          )}
+                        </div>
+                      </div>
+                      <input type="time" value={val}
+                        onChange={(e) => setJamaahTime(p, e.target.value)}
+                        aria-label={`${p} jamāʿah time`}
+                        style={{
+                          width: 120, flexShrink: 0, fontSize: 15,
+                          padding: "7px 10px", textAlign: "center",
+                          color: isSet ? "var(--text-primary)" : "var(--text-muted)",
+                          borderColor: isSet ? `color-mix(in srgb, ${color} 50%, transparent)` : undefined,
+                          background: isSet ? `color-mix(in srgb, ${color} 6%, var(--input-bg))` : undefined,
+                        }} />
+                      <div style={{ width: 30, flexShrink: 0, display: "flex", justifyContent: "center" }}>
+                        {isSet && (
+                          <button type="button" onClick={() => setJamaahTime(p, "")}
+                            aria-label={`Clear ${p} jamāʿah time`} title="Clear"
+                            style={{
+                              width: 30, height: 30, padding: 0,
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              borderRadius: 8, background: "transparent",
+                              border: "0.5px solid var(--color-border-tertiary)",
+                              color: "var(--text-muted)", cursor: "pointer",
+                            }}>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+                </div>
+              </SettingsSection>
+            )}
+          </Modal>
         </div>
       )}
     </div>
   );
 }
 
-// 7-day fard grid for retro-logging. Needs no prayer times (past days are
-// always markable; canMarkPrayerOnDay doesn't block when timings are missing),
-// so it also renders when today's times couldn't be loaded — logging must
-// never depend on the Aladhan fetch. No fixed min-width: 7 cells + name + %
-// fit a 320px phone without a sideways scroll.
-function SevenDayTracker({ prayerLog, togglePrayerLogOnDay, canMarkPrayerOnDay }) {
+// 7-day grid for retro-logging: the five fard, then — below a hairline — the
+// night nafl (Tahajjud all year, Tarawih in Ramadan). Nafl never touch qaza
+// (togglePrayerLogOnDay only syncs QAZA_PRAYERS) and fill in their own colour
+// so they read as distinct from the obligations. Needs no prayer times (past
+// days are always markable; canMarkPrayerOnDay doesn't block when timings are
+// missing), so it also renders when today's times couldn't be loaded —
+// logging must never depend on the Aladhan fetch. No fixed min-width: 7 cells
+// + name + % fit a 320px phone without a sideways scroll.
+function SevenDayTracker({ prayerLog, togglePrayerLogOnDay, canMarkPrayerOnDay, prayerTimes, tarawihSeason = false, hijriOffset = 0 }) {
   const today = localDateStr();
   const days = Array.from({ length: 7 }, (_, i) => addDaysToStr(today, i - 6));
   const th = { textAlign: "center", color: "var(--text-secondary)", fontWeight: 400, paddingBottom: 8 };
+  const clean = (s) => (typeof s === "string" ? s.replace(/\s*\(.+?\)\s*$/, "").trim() : null);
+  const nafl = tarawihSeason ? [TARAWIH, ...VOLUNTARY_PRAYERS] : VOLUNTARY_PRAYERS;
+  const naflHint = {
+    Tahajjud: clean(prayerTimes?.Lastthird) ? `after ${clean(prayerTimes.Lastthird)}` : "last third",
+    [TARAWIH]: clean(prayerTimes?.Isha) ? `after ${clean(prayerTimes.Isha)}` : "after Isha",
+  };
+
+  const renderRow = (p, isFard) => {
+    const logged = prayerLog?.[p] || [];
+    // Tarawih is only prayed on Ramadan nights (eve of 1 Ramadan through the
+    // eve of the last day); other nights get an inert placeholder.
+    const eligible = (d) => p !== TARAWIH || isTarawihNight(d, hijriOffset);
+    const eligibleDays = days.filter(eligible);
+    const doneCount = eligibleDays.filter((d) => logged.includes(d)).length;
+    const fill = isFard ? "var(--gold)" : PRAYER_COLORS[p];
+    const tick = isFard ? "var(--on-accent)" : ON_PRAYER_COLOR;
+    return (
+      <tr key={p}>
+        <td style={{ paddingRight: 6, paddingBottom: 6, whiteSpace: "nowrap", lineHeight: 1.2 }}>
+          <div style={{ color: isFard ? "var(--text-primary)" : ink(PRAYER_COLORS[p]) }}>{p}</div>
+          {!isFard && naflHint[p] && (
+            <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{naflHint[p]}</div>
+          )}
+        </td>
+        {days.map((d) => {
+          const done = logged.includes(d);
+          const isToday = d === today;
+          if (!done && !eligible(d)) {
+            return (
+              <td key={d} style={{ textAlign: "center", paddingBottom: 6 }}>
+                <span title={`No ${p.toLowerCase()} on ${d}`} aria-hidden
+                  style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 26, height: 26, margin: "0 auto", color: "var(--text-muted)" }}>·</span>
+              </td>
+            );
+          }
+          // Today's cell for a prayer whose window hasn't opened is not yet
+          // markable (Tahajjud/Tarawih gate on Isha) — disable instead of no-op.
+          const markable = done || !canMarkPrayerOnDay || canMarkPrayerOnDay(p, d);
+          const title = !markable
+            ? `${p} hasn't started yet on ${d}`
+            : done
+              ? `Marked ${p} on ${d} — tap to unmark`
+              : `Mark ${p} as prayed on ${d}`;
+          return (
+            <td key={d} style={{ textAlign: "center", paddingBottom: 6 }}>
+              <button
+                onClick={() => markable && togglePrayerLogOnDay && togglePrayerLogOnDay(p, d)}
+                aria-disabled={!markable || undefined}
+                aria-label={title}
+                title={title}
+                style={{
+                  width: 26, height: 26, minHeight: 0, padding: 0, margin: "0 auto",
+                  borderRadius: 5,
+                  background: done ? fill : "var(--color-background-secondary)",
+                  border: `0.5px solid ${done ? fill : isToday ? "var(--color-border-secondary)" : "var(--color-border-tertiary)"}`,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontSize: 12,
+                  color: done ? tick : "var(--text-muted)",
+                  opacity: markable ? 1 : 0.4,
+                  cursor: markable ? "pointer" : "default",
+                }}>
+                {done ? "✓" : ""}
+              </button>
+            </td>
+          );
+        })}
+        <td style={{
+          textAlign: "center", paddingLeft: 6, fontWeight: 500,
+          color: eligibleDays.length && doneCount === eligibleDays.length ? "var(--gold)" : doneCount >= 4 ? "var(--color-text-success)" : "var(--text-secondary)",
+        }}>
+          {eligibleDays.length ? `${Math.round((doneCount / eligibleDays.length) * 100)}%` : "—"}
+        </td>
+      </tr>
+    );
+  };
+
   return (
     <div style={{ ...S.card, marginBottom: 14 }}>
       <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 4 }}>7-day tracker</div>
@@ -495,58 +542,28 @@ function SevenDayTracker({ prayerLog, togglePrayerLogOnDay, canMarkPrayerOnDay }
           </tr>
         </thead>
         <tbody>
-          {["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].map((p) => {
-            const logged = prayerLog?.[p] || [];
-            const doneCount = days.filter((d) => logged.includes(d)).length;
-            return (
-              <tr key={p}>
-                <td style={{ paddingRight: 6, paddingBottom: 6, color: "var(--text-primary)", whiteSpace: "nowrap" }}>{p}</td>
-                {days.map((d) => {
-                  const done = logged.includes(d);
-                  const isToday = d === today;
-                  // Today's cell for a prayer whose window hasn't opened
-                  // is not yet markable — disable instead of no-op.
-                  const markable = done || !canMarkPrayerOnDay || canMarkPrayerOnDay(p, d);
-                  const title = !markable
-                    ? `${p} hasn't started yet on ${d}`
-                    : done
-                      ? `Marked ${p} on ${d} — tap to unmark`
-                      : `Mark ${p} as prayed on ${d}`;
-                  return (
-                    <td key={d} style={{ textAlign: "center", paddingBottom: 6 }}>
-                      <button
-                        onClick={() => markable && togglePrayerLogOnDay && togglePrayerLogOnDay(p, d)}
-                        aria-disabled={!markable || undefined}
-                        aria-label={title}
-                        title={title}
-                        style={{
-                          width: 26, height: 26, padding: 0, margin: "0 auto",
-                          borderRadius: 5,
-                          background: done ? "var(--gold)" : "var(--color-background-secondary)",
-                          border: `0.5px solid ${done ? "var(--gold)" : isToday ? "var(--color-border-secondary)" : "var(--color-border-tertiary)"}`,
-                          display: "flex", alignItems: "center", justifyContent: "center",
-                          fontSize: 12,
-                          color: done ? "var(--on-accent)" : "var(--text-muted)",
-                          opacity: markable ? 1 : 0.4,
-                          cursor: markable ? "pointer" : "default",
-                        }}>
-                        {done ? "✓" : ""}
-                      </button>
-                    </td>
-                  );
-                })}
-                <td style={{
-                  textAlign: "center", paddingLeft: 6, fontWeight: 500,
-                  color: doneCount === 7 ? "var(--gold)" : doneCount >= 4 ? "var(--color-text-success)" : "var(--text-secondary)",
-                }}>
-                  {Math.round((doneCount / 7) * 100)}%
-                </td>
-              </tr>
-            );
-          })}
+          {FARD_PRAYERS.map((p) => renderRow(p, true))}
+          <tr aria-hidden>
+            <td colSpan={days.length + 2} style={{ padding: "2px 0 8px" }}>
+              <div style={{ borderTop: "0.5px solid var(--color-border-tertiary)" }} />
+            </td>
+          </tr>
+          {nafl.map((p) => renderRow(p, false))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+// A titled block inside the Prayer settings dialog, divided from the one above.
+function SettingsSection({ title, hint, children }) {
+  return (
+    <section style={{ marginTop: 16, paddingTop: 16, borderTop: "0.5px solid var(--color-border-tertiary)" }}>
+      <h3 style={{ fontSize: 15, fontWeight: 500, margin: "0 0 4px", color: "var(--text-primary)" }}>{title}</h3>
+      {hint && <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 10, lineHeight: 1.5 }}>{hint}</div>}
+      {!hint && <div style={{ height: 8 }} />}
+      {children}
+    </section>
   );
 }
 
@@ -639,7 +656,8 @@ function DayArc({ prayerTimes, prayerDoneToday }) {
 // granularity stays in the data model (notifications.prayer.perPrayer
 // defaults to all true on enable) so the server logic doesn't have to
 // change if we surface finer controls later.
-function RemindersPanel({ notifications, updateNotifications }) {
+// `bare` drops the card chrome, for use inside the settings dialog.
+function RemindersPanel({ notifications, updateNotifications, bare = false }) {
   const enabled = notifications?.prayer?.enabled === true;
   // Diagnostics so a silently-broken setup is legible: how many devices have a
   // live FCM token, and when the server last actually sent a push (max of the
@@ -765,7 +783,7 @@ function RemindersPanel({ notifications, updateNotifications }) {
   };
 
   return (
-    <div style={{ ...S.card, marginTop: 0 }}>
+    <div style={bare ? undefined : { ...S.card, marginTop: 0 }}>
       <button onClick={toggle} disabled={blocked || busy}
         aria-pressed={enabled}
         aria-label={enabled ? "Turn off prayer reminders" : "Turn on prayer reminders"}
