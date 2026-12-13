@@ -82,7 +82,7 @@ export default function GoalsList({
                 {/* "100%" is 4 glyphs — step the size down so it stays inside
                     the ring's inner clearance (~59px) instead of overrunning it. */}
                 <div className="serif" style={{ fontSize: overall === 100 ? 19 : 24, fontWeight: 600, lineHeight: 1 }}>{overall}%</div>
-                <div style={{ fontSize: 10, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-muted)" }}>overall</div>
+                <div style={{ fontSize: 10.5, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--text-muted)" }}>overall</div>
               </div>
             </div>
           </div>

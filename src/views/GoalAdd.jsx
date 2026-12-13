@@ -1,6 +1,6 @@
 import { CAT_COLORS } from "../lib/constants";
 import { daysLeft, fmt } from "../lib/dates";
-import { S } from "../lib/styles";
+import { S, ink } from "../lib/styles";
 import ProgressBar from "../components/ProgressBar";
 import TypeToggle from "../components/goal-form/TypeToggle";
 import CategoryTiles from "../components/goal-form/CategoryTiles";
@@ -99,7 +99,7 @@ export default function GoalAdd({ form, setForm, addGoal }) {
 
         {/* ── sticky live preview — same card shape as the portfolio grid ── */}
         <div className="goal-compose-preview">
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--noor)", marginBottom: 10 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--noor-ink)", marginBottom: 10 }}>
             Live preview
           </div>
           <div style={{ ...S.card, position: "relative", paddingLeft: 24, overflow: "hidden" }}>
@@ -108,13 +108,13 @@ export default function GoalAdd({ form, setForm, addGoal }) {
               <span className="serif" style={{ flex: 1, fontWeight: 600, fontSize: 16, lineHeight: 1.3, color: form.title.trim() ? "var(--text-primary)" : "var(--text-muted)" }}>
                 {previewTitle}
               </span>
-              <span style={S.pill(catColor + "22", catColor)}>{form.category}</span>
+              <span style={S.pill(catColor + "22", ink(catColor))}>{form.category}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <ProgressBar val={0} color={catColor} />
               </div>
-              <span style={{ fontSize: 12, fontWeight: 600, color: catColor, fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>0%</span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: ink(catColor), fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>0%</span>
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginTop: 9, fontSize: 13, gap: 8, flexWrap: "wrap" }}>
               <span style={{ color: "var(--text-muted)" }}>No tasks yet · {form.type === "short" ? "Short" : "Long"}-term</span>

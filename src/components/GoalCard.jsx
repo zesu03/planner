@@ -1,7 +1,7 @@
 import { CAT_COLORS } from "../lib/constants";
 import { daysLeft, fmt, todayStr } from "../lib/dates";
 import { isGoalDone, pct, habitGoalRate, isRecurring } from "../lib/goals";
-import { S } from "../lib/styles";
+import { S, ink } from "../lib/styles";
 import ProgressBar from "./ProgressBar";
 
 // Pure presentation. Caller passes:
@@ -89,7 +89,7 @@ export default function GoalCard({ g, lastActivityDay, onSelect }) {
         >
           {g.title}
         </span>
-        <span style={S.pill(catColor + "22", catColor)}>{g.category}</span>
+        <span style={S.pill(catColor + "22", ink(catColor))}>{g.category}</span>
       </div>
       {/* progress bar + inline % — the numeric signal that used to live in a
           separate "Overall progress" card, folded onto the bar itself */}
@@ -97,7 +97,7 @@ export default function GoalCard({ g, lastActivityDay, onSelect }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <ProgressBar val={barVal} color={catColor} />
         </div>
-        <span style={{ fontSize: 12, fontWeight: 600, color: catColor, fontVariantNumeric: "tabular-nums", flexShrink: 0 }}
+        <span style={{ fontSize: 12, fontWeight: 600, color: ink(catColor), fontVariantNumeric: "tabular-nums", flexShrink: 0 }}
           title={habitRate != null ? "30-day habit consistency" : "tasks complete"}>
           {barVal}%
         </span>

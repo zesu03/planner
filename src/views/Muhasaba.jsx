@@ -2,6 +2,7 @@ import { useState, useRef, useLayoutEffect } from "react";
 import {
   FARD_PRAYERS,
   VOLUNTARY_PRAYERS,
+  CAT_COLORS,
 } from "../lib/constants";
 import { Icon } from "../components/icons";
 import { fmt, todayStr, addDays, addDaysToStr } from "../lib/dates";
@@ -12,7 +13,7 @@ import {
   muhasabaStreak,
   canGenerateMirror,
 } from "../lib/muhasaba";
-import { goldA, S } from "../lib/styles";
+import { goldA, S, ink } from "../lib/styles";
 import Modal from "../components/Modal";
 import MirrorContent, { reportPreviewText } from "../components/muhasaba/MirrorContent";
 import DuaVerdict from "../components/muhasaba/DuaVerdict";
@@ -187,8 +188,8 @@ export default function Muhasaba({
         </div>
         <div className="muhasaba-band-sep" />
         <div className="muhasaba-band-stats">
-          <div className="mb-stat"><span className="k">Prayers</span><span className="v" style={{ color: "#3faa7e" }}>{dayPrayersDone.length} / {FARD_PRAYERS.length}</span></div>
-          <div className="mb-stat"><span className="k">Focus</span><span className="v" style={{ color: "#8378d0" }}>{fmtMins(dayFocusMins)}</span></div>
+          <div className="mb-stat"><span className="k">Prayers</span><span className="v" style={{ color: ink(CAT_COLORS.Health) }}>{dayPrayersDone.length} / {FARD_PRAYERS.length}</span></div>
+          <div className="mb-stat"><span className="k">Focus</span><span className="v" style={{ color: ink(CAT_COLORS.Career) }}>{fmtMins(dayFocusMins)}</span></div>
           <div className="mb-stat">
             <span className="k">Reckoning</span>
             <span className="v">{pillarsTouched} / 5</span>

@@ -1,4 +1,5 @@
 // Inline style tokens used across views.
+import { PRAYER_COLORS, CAT_COLORS } from "./constants";
 //
 // THEME-AWARE GOLD
 // ----------------
@@ -27,6 +28,20 @@ export const goldA = (percent) => tintA("var(--gold)", percent);
 // the --noor token (deep teal in light mode). Use for secondary highlights.
 export const noorA = (percent) => tintA("var(--noor)", percent);
 export const goldLight = goldA(12);
+// Text-safe ("ink") version of a categorical palette colour. PRAYER_COLORS /
+// CAT_COLORS are fill colours — as TEXT most fail contrast in light mode (and
+// Fajr/Tahajjud in dark). ink(c) maps a palette hex to its theme-aware
+// --ink-* token (index.css); any other value (a CSS var, an unknown hex)
+// passes through unchanged. Rule: fills/bars/dots/strokes keep the raw
+// colour; text and icons sitting on a card go through ink().
+const INK_BY_HEX = { "var(--noor)": "var(--noor-ink)" };
+for (const [k, hex] of Object.entries({ ...PRAYER_COLORS, ...CAT_COLORS })) {
+  INK_BY_HEX[hex.toLowerCase()] = `var(--ink-${k.toLowerCase()})`;
+}
+export const ink = (color) => (typeof color === "string" && INK_BY_HEX[color.toLowerCase()]) || color;
+// Exposed for the contrast test.
+export const INK_KEYS = [...Object.keys(PRAYER_COLORS), ...Object.keys(CAT_COLORS)].map((k) => k.toLowerCase());
+
 // Text on a SOLID prayer-colour fill (PRAYER_COLORS). Fixed, not theme-aware:
 // the swatches are the same mid-tones in both themes. Dark ink clears ≥4.3:1
 // on all five; white fails on four (1.9:1 on Dhuhr's gold).
@@ -42,6 +57,7 @@ export const S = {
     border: "0.5px solid var(--color-border-tertiary)",
     borderRadius: "var(--border-radius-lg)",
     padding: "var(--card-padding)",
+    boxShadow: "var(--shadow-card-rest)",
   },
   goldCard: {
     background: goldWashGradient(),

@@ -1,4 +1,5 @@
-import { SIN_TAGS } from "../../lib/constants";
+import { SIN_TAGS, CAT_COLORS } from "../../lib/constants";
+import { ink } from "../../lib/styles";
 import { RELATION_OPTIONS } from "../../lib/muhasaba";
 import Section from "./Section";
 
@@ -119,7 +120,7 @@ export default function ManhiyatSection({ entry, updateEntry, toggleSinTag, togg
             borderRadius: "var(--border-radius-md)",
             borderLeft: "3px solid rgba(216,90,48,0.55)",
           }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: "#d4744a", letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: ink(CAT_COLORS.Personal), letterSpacing: "0.5px", textTransform: "uppercase", marginBottom: 4 }}>
               Tawbah · the four conditions
             </div>
             <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12, fontStyle: "italic", lineHeight: 1.5 }}>

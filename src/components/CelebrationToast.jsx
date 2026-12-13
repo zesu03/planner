@@ -15,7 +15,8 @@
 //
 // `onDismiss` clears the celebration; `onOpen` (optional) routes to the view.
 
-import { CAT_COLORS } from "../lib/constants";
+import { CAT_COLORS, PRAYER_COLORS } from "../lib/constants";
+import { ink } from "../lib/styles";
 import { STREAK_MILESTONES } from "../lib/focus";
 
 // Crafted glyphs (no emoji — consistent across platforms, on-tone with the
@@ -70,7 +71,7 @@ function variantFor(celebration) {
       eyebrow: "Focus streak", sub: "Consistency over intensity.", actionLabel: "Open Focus" };
   }
   if (celebration.kind === "muhasabaStreak") {
-    return { ...streakBase, accent: "#5fa8aa", glyph: "moon", unit: "nights",
+    return { ...streakBase, accent: PRAYER_COLORS.Isha, glyph: "moon", unit: "nights",
       eyebrow: "Muhasaba streak", sub: "Accounting for yourself before you're brought to account.", actionLabel: "Open Muhasaba" };
   }
   if (celebration.kind === "istiqamahStreak") {
@@ -105,6 +106,9 @@ export default function CelebrationToast({ celebration, onDismiss, onOpen }) {
   if (!v) return null;
 
   const accent = v.accent;
+  // Fills (stripe, tints, bar) use the raw accent; text + icons use its
+  // text-safe ink so they read in light mode too.
+  const accentInk = ink(accent);
   const isVarAccent = accent.startsWith("var(");
   // Hex accents concat alpha; CSS-var accents tint via color-mix. Both wash.
   const tint = (pct) => isVarAccent
@@ -164,7 +168,7 @@ export default function CelebrationToast({ celebration, onDismiss, onOpen }) {
           style={{
             width: 46, height: 46, borderRadius: 14, flexShrink: 0,
             display: "flex", alignItems: "center", justifyContent: "center",
-            color: accent,
+            color: accentInk,
             background: tint(18),
             border: `0.5px solid ${tint(36)}`,
             // Base ring + a pulsing halo (see .streak-glow keyframes); the var
@@ -177,7 +181,7 @@ export default function CelebrationToast({ celebration, onDismiss, onOpen }) {
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{
-            fontSize: 11, fontWeight: 700, color: accent,
+            fontSize: 11, fontWeight: 700, color: accentInk,
             letterSpacing: "0.6px", textTransform: "uppercase", marginBottom: v.streak ? 1 : 3,
           }}>
             {v.eyebrow}
@@ -186,11 +190,11 @@ export default function CelebrationToast({ celebration, onDismiss, onOpen }) {
           {v.streak ? (
             <>
               <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                <span className="serif" style={{ fontSize: numberSize, fontWeight: 600, color: accent, lineHeight: 0.95, letterSpacing: "-0.01em" }}>
+                <span className="serif" style={{ fontSize: numberSize, fontWeight: 600, color: accentInk, lineHeight: 0.95, letterSpacing: "-0.01em" }}>
                   {v.count}
                 </span>
                 <span style={{ fontSize: 15, color: "var(--text-secondary)" }}>{v.unit}</span>
-                <span style={{ fontSize: 12, fontWeight: 600, marginLeft: "auto", whiteSpace: "nowrap", color: next ? accent : "var(--text-muted)" }}>
+                <span style={{ fontSize: 12, fontWeight: 600, marginLeft: "auto", whiteSpace: "nowrap", color: next ? accentInk : "var(--text-muted)" }}>
                   {next ? `${next - v.count} to ${next}` : "highest tier"}
                 </span>
               </div>
@@ -226,7 +230,7 @@ export default function CelebrationToast({ celebration, onDismiss, onOpen }) {
               padding: "6px 10px 6px 12px", borderRadius: 99,
               background: "transparent",
               border: `0.5px solid ${tint(53)}`,
-              color: accent,
+              color: accentInk,
               cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap",
               alignSelf: "center",
               display: "inline-flex", alignItems: "center", gap: 4,

@@ -5,7 +5,7 @@ import { fmt } from "../lib/dates";
 import { fmtMins } from "../lib/focus";
 import { qazaOwed } from "../lib/qaza";
 import { scheduleLabel } from "../lib/goals";
-import { goldA, S } from "../lib/styles";
+import { goldA, S, ink } from "../lib/styles";
 import * as stats from "../lib/stats";
 import EmptyState from "../components/EmptyState";
 import Modal from "../components/Modal";
@@ -43,7 +43,7 @@ function CollapsibleSection({ title, icon, right, accent = "var(--gold)", defaul
             <span style={{
               width: 30, height: 30, borderRadius: 9, flexShrink: 0,
               background: `color-mix(in srgb, ${accent} 14%, transparent)`,
-              color: accent,
+              color: ink(accent),
               display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15,
             }}>{icon}</span>
           )}
@@ -74,7 +74,7 @@ function SectionHeader({ icon, title, accent = "var(--gold)", right }) {
           <span style={{
             width: 30, height: 30, borderRadius: 9, flexShrink: 0,
             background: `color-mix(in srgb, ${accent} 14%, transparent)`,
-            color: accent,
+            color: ink(accent),
             display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15,
           }}>{icon}</span>
         )}
@@ -235,7 +235,7 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
             const last = p.status.length - 1;
             return (
               <div key={p.name} className="prayer-health-row">
-                <div className="prayer-health-row__label" style={{ color }}>
+                <div className="prayer-health-row__label" style={{ color: ink(color) }}>
                   <span style={{ display: "inline-flex" }}><PrayerIcon name={p.name} size={14} /></span>
                   {p.name}
                 </div>
@@ -286,7 +286,7 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
           for someone not tracking nafl yet. */}
       {voluntary.some((v) => v.count > 0 || v.streak > 0) && (
         <div style={S.card}>
-          <SectionHeader icon={<Icon name="night" size={16} />} title="Voluntary practice" accent="#5a4a8c" right="30-day window" />
+          <SectionHeader icon={<Icon name="night" size={16} />} title="Voluntary practice" accent={PRAYER_COLORS.Tahajjud} right="30-day window" />
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
             {voluntary.map((v) => {
               const color = PRAYER_COLORS[v.name] || "var(--gold)";
@@ -300,15 +300,15 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
                 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
                     <span style={{ display: "inline-flex" }}><PrayerIcon name={v.name} size={16} /></span>
-                    <span style={{ fontSize: 14, fontWeight: 500, color }}>{v.name}</span>
+                    <span style={{ fontSize: 14, fontWeight: 500, color: ink(color) }}>{v.name}</span>
                   </div>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
                     <div>
-                      <div className="serif" style={{ fontSize: 22, fontWeight: 600, color, lineHeight: 1 }}>{ratePct}%</div>
+                      <div className="serif" style={{ fontSize: 22, fontWeight: 600, color: ink(color), lineHeight: 1 }}>{ratePct}%</div>
                       <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 3 }}>{v.count} of {v.days} days</div>
                     </div>
                     <div style={{ textAlign: "right" }}>
-                      <div style={{ fontSize: 16, fontWeight: 600, color: v.streak > 0 ? color : "var(--text-muted)" }}>
+                      <div style={{ fontSize: 16, fontWeight: 600, color: v.streak > 0 ? ink(color) : "var(--text-muted)" }}>
                         {v.streak > 0 ? (<><Icon name="flame" size={13} style={{ verticalAlign: "-2px" }} /> {v.streak}</>) : "—"}
                       </div>
                       <div style={{ fontSize: 11, color: "var(--text-muted)", marginTop: 3 }}>streak</div>
@@ -327,7 +327,7 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
           parent goal so the user can edit/tick from one click. */}
       {habitHealth.length > 0 && (
         <div style={S.card}>
-          <SectionHeader icon={<Icon name="repeat" size={16} />} title="Habit health" accent="#3faa7e"
+          <SectionHeader icon={<Icon name="repeat" size={16} />} title="Habit health" accent={CAT_COLORS.Health}
             right={`${habitHealth.length} habit${habitHealth.length === 1 ? "" : "s"} · 30-day window`} />
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
             {habitHealth.map((h) => {
@@ -353,12 +353,12 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
                   }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 4, flexWrap: "wrap" }}>
                     <div style={{ fontSize: 14, fontWeight: 500, color: "var(--text-primary)", display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-                      <span style={{ color: cat, flexShrink: 0 }}><Icon name="repeat" size={13} /></span>
+                      <span style={{ color: ink(cat), flexShrink: 0 }}><Icon name="repeat" size={13} /></span>
                       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.text}</span>
                     </div>
                     <div style={{ fontSize: 13, color: "var(--text-secondary)", display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                       {h.streak > 0 && (
-                        <span style={{ color: cat, fontWeight: 600 }}><Icon name="flame" size={13} /> {h.streak}</span>
+                        <span style={{ color: ink(cat), fontWeight: 600 }}><Icon name="flame" size={13} /> {h.streak}</span>
                       )}
                       <span style={{ color: rateColor, fontWeight: 600 }}>{ratePct}%</span>
                     </div>
@@ -386,7 +386,7 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
           dropping into productivity history. Stays expanded always. */}
       {mirrorPatterns.groups.length > 0 && (
         <div className="span-2" style={S.card}>
-          <SectionHeader icon={<Icon name="mirror" size={16} />} title="Patterns from the mirror" accent="#5fa8aa"
+          <SectionHeader icon={<Icon name="mirror" size={16} />} title="Patterns from the mirror" accent="var(--noor)"
             right={`across ${mirrorPatterns.reportsScanned} report${mirrorPatterns.reportsScanned === 1 ? "" : "s"} · last ${mirrorPatterns.windowDays} days`} />
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {mirrorPatterns.groups.map((g) => {
@@ -407,8 +407,8 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 4 }}>
                     <div style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}>
                       <span style={{
-                        fontSize: 10, fontWeight: 700,
-                        color: g.color, letterSpacing: "0.5px", textTransform: "uppercase",
+                        fontSize: 11, fontWeight: 700,
+                        color: ink(g.color), letterSpacing: "0.5px", textTransform: "uppercase",
                         flexShrink: 0,
                       }}>{g.kindLabel}</span>
                       <span style={{ fontSize: 14, fontWeight: 500, color: "var(--text-primary)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

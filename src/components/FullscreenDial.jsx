@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { CAT_COLORS } from "../lib/constants";
 import { fmtTime } from "../lib/focus";
-import { goldA } from "../lib/styles";
+import { goldA, ink } from "../lib/styles";
 
 // Immersive full-screen focus mode. A bigger dial, the task you're working
 // on, the niyyah behind it, and just enough controls to pause / end /
@@ -173,7 +173,7 @@ export default function FullscreenDial({
           <div style={{ fontSize: 20, fontWeight: 500, color: "var(--text-primary)", lineHeight: 1.4 }}>
             {activeTask.text}
           </div>
-          <div style={{ fontSize: 14, color: cat || "var(--gold)", marginTop: 6 }}>
+          <div style={{ fontSize: 14, color: ink(cat) || "var(--gold)", marginTop: 6 }}>
             <span style={{ width: 7, height: 7, borderRadius: "50%", background: cat || "var(--gold)", display: "inline-block", marginRight: 7, verticalAlign: "middle" }} />
             {activeGoal.title}
           </div>

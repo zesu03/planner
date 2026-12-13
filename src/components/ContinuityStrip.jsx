@@ -41,7 +41,7 @@ function Beat({ icon, accent, eyebrow, label, onClick }) {
         fontSize: 15, flexShrink: 0,
       }}>{icon}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 10, fontWeight: 600, color: "var(--text-muted)", letterSpacing: "0.4px", textTransform: "uppercase", marginBottom: 1 }}>
+        <div style={{ fontSize: 11, fontWeight: 600, color: "var(--text-muted)", letterSpacing: "0.4px", textTransform: "uppercase", marginBottom: 1 }}>
           {eyebrow}
         </div>
         <div style={{ fontSize: 13.5, color: "var(--text-primary)", lineHeight: 1.3, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -82,7 +82,7 @@ export default function ContinuityStrip({
 
   return (
     <div style={{ ...S.card, padding: "10px 12px", marginBottom: 18 }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: "var(--gold)", letterSpacing: "0.6px", textTransform: "uppercase", margin: "2px 0 6px 10px" }}>
+      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--gold)", letterSpacing: "0.6px", textTransform: "uppercase", margin: "2px 0 6px 10px" }}>
         Today's thread
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>

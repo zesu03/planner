@@ -5,7 +5,7 @@ import { localDateStr, addDaysToStr } from "../lib/dates";
 import { QAZA_PRAYERS, paidOnDay } from "../lib/qaza";
 import ProgressBar from "./ProgressBar";
 import Modal from "./Modal";
-import { S, tintA, goldA, ON_PRAYER_COLOR } from "../lib/styles";
+import { S, tintA, goldA, ON_PRAYER_COLOR, ink } from "../lib/styles";
 
 // Qaza (missed-prayer makeup) ledger — the Prayer tab's accountability centre.
 // Reads an explicit stored ledger (see lib/qaza.js) and renders: a hero
@@ -236,8 +236,8 @@ function QazaRow({ p, owed, paidToday, paidTotalP, onPay, onUndo, onAdjust }) {
     }}>
       <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3, background: color, opacity: cleared ? 0.3 : 1 }} />
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <span style={{ display: "flex", color, flexShrink: 0 }}><PrayerIcon name={p} size={18} /></span>
-        <span style={{ fontSize: 14.5, fontWeight: 500, color, flex: 1 }}>{p}</span>
+        <span style={{ display: "flex", color: ink(color), flexShrink: 0 }}><PrayerIcon name={p} size={18} /></span>
+        <span style={{ fontSize: 14.5, fontWeight: 500, color: ink(color), flex: 1 }}>{p}</span>
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <button onClick={() => paidToday > 0 && onUndo(p)} disabled={paidToday === 0}
             aria-label={`Undo a ${p} qaza made up today`}
@@ -293,7 +293,7 @@ function QazaRow({ p, owed, paidToday, paidTotalP, onPay, onUndo, onAdjust }) {
             placeholder="qty" aria-label={`Amount to adjust ${p}`}
             style={{ width: 64, fontSize: 13, padding: "4px 6px", boxSizing: "border-box" }} />
           <button onClick={() => apply(1)} disabled={!qty}
-            style={{ fontSize: 12, padding: "4px 10px", borderRadius: 8, cursor: qty ? "pointer" : "not-allowed", background: "transparent", border: `0.5px solid ${tintA(color, 45)}`, color }}>Add</button>
+            style={{ fontSize: 12, padding: "4px 10px", borderRadius: 8, cursor: qty ? "pointer" : "not-allowed", background: "transparent", border: `0.5px solid ${tintA(color, 45)}`, color: ink(color) }}>Add</button>
           <button onClick={() => apply(-1)} disabled={!qty || owed === 0}
             style={{ fontSize: 12, padding: "4px 10px", borderRadius: 8, cursor: (qty && owed > 0) ? "pointer" : "not-allowed", background: "transparent", border: "0.5px solid var(--color-border-secondary)", color: "var(--text-secondary)", opacity: owed === 0 ? 0.5 : 1 }}>Remove</button>
         </div>

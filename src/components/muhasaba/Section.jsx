@@ -1,4 +1,4 @@
-import { S } from "../../lib/styles";
+import { S, ink } from "../../lib/styles";
 
 // Section wrapper used by all five pillars. The pillar number lives in the
 // left-edge colour bar so the page reads as a coloured ladder of sections.
@@ -25,7 +25,7 @@ export default function Section({ n, title, hint, children, accent = "var(--gold
           fontWeight: 700,
           letterSpacing: "0.6px",
           textTransform: "uppercase",
-          color: accent,
+          color: ink(accent), // label is text; the bar keeps the raw accent
           minWidth: 44,
         }}>
           Pillar {n}

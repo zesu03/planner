@@ -1,6 +1,6 @@
 import { FARD_PRAYERS, VOLUNTARY_PRAYERS, PRAYER_COLORS } from "../../lib/constants";
 import { PrayerIcon } from "../icons";
-import { goldA, S } from "../../lib/styles";
+import { goldA, S, ink } from "../../lib/styles";
 import Section from "./Section";
 
 // Pillar 1 — Fara'id (obligations): the day's fard + voluntary prayer pills
@@ -15,10 +15,12 @@ export default function FaraidSection({ entry, updateEntry, dayPrayersDone, dayV
           const pColor = PRAYER_COLORS[p];
           return (
             <span key={p} style={{
-              ...S.pill(done ? pColor + "22" : "var(--color-background-secondary)", done ? pColor : "var(--text-muted)"),
-              border: `0.5px solid ${done ? pColor + "66" : "transparent"}`,
+              // Not-prayed reads as a dashed outline at full-strength muted text —
+              // it's a status, not a disabled control, so it must stay legible
+              // (the old 0.6 opacity dropped it to ~3.3:1).
+              ...S.pill(done ? pColor + "22" : "transparent", done ? ink(pColor) : "var(--text-muted)"),
+              border: `${done ? "0.5px solid " + pColor + "66" : "1px dashed var(--color-border-secondary)"}`,
               display: "inline-flex", alignItems: "center", gap: 5,
-              opacity: done ? 1 : 0.6,
             }}>
               <span style={{ display: "inline-flex", verticalAlign: "middle", marginRight: 4 }}><PrayerIcon name={p} size={15} /></span>{p}{done && <span> ✓</span>}
             </span>
@@ -36,10 +38,9 @@ export default function FaraidSection({ entry, updateEntry, dayPrayersDone, dayV
           const pColor = PRAYER_COLORS[p] || "var(--gold)";
           return (
             <span key={p} style={{
-              ...S.pill(done ? pColor + "22" : "transparent", done ? pColor : "var(--text-muted)"),
-              border: `0.5px solid ${done ? pColor + "66" : "var(--color-border-tertiary)"}`,
+              ...S.pill(done ? pColor + "22" : "transparent", done ? ink(pColor) : "var(--text-muted)"),
+              border: `${done ? "0.5px solid " + pColor + "66" : "1px dashed var(--color-border-secondary)"}`,
               display: "inline-flex", alignItems: "center", gap: 5,
-              opacity: done ? 1 : 0.7,
             }}>
               <span style={{ display: "inline-flex", verticalAlign: "middle", marginRight: 4 }}><PrayerIcon name={p} size={15} /></span>{p}{done && <span> ✓</span>}
             </span>

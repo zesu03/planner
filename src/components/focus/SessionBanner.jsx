@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { CAT_COLORS } from "../../lib/constants";
 import { Icon } from "../icons";
 import { pct, isRecurring, isDoneOn } from "../../lib/goals";
-import { goldA } from "../../lib/styles";
+import { goldA, ink } from "../../lib/styles";
 
 // Session-complete celebration with a "What moved forward?" prompt. The
 // note saves on Enter or on blur (when non-empty), persists onto the
@@ -98,7 +98,7 @@ export default function SessionBanner({ lastSession, goals, toggleTask, dismissL
               {goal && (
                 <>
                   <span style={{ color: "var(--text-muted)", margin: "0 6px" }}>→</span>
-                  <span style={{ color: cat, fontWeight: 500 }}>{goal.title}</span>
+                  <span style={{ color: ink(cat), fontWeight: 500 }}>{goal.title}</span>
                   {goalPct != null && (
                     <span style={{ color: "var(--text-muted)", marginLeft: 6 }}>· {goalPct}%</span>
                   )}

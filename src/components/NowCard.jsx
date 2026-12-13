@@ -17,7 +17,7 @@ import { localDateStr } from "../lib/dates";
 import { prayerDisplayName, prayerWindowRemaining, fmtMinsLeft, WINDOW_ENDING_SOON_MINS } from "../lib/prayer";
 import { fmtTime } from "../lib/focus";
 import { rewardPrayerMark } from "../lib/feedback";
-import { goldA } from "../lib/styles";
+import { goldA, ink } from "../lib/styles";
 
 const OBLIGATORY = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
@@ -193,8 +193,8 @@ export default function NowCard({
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPrayer?.(); } }}
             style={{ cursor: "pointer", minWidth: 0 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.7px", textTransform: "uppercase", color: urgent ? prayerColor : "var(--gold)", marginBottom: 6, display: "flex", alignItems: "center", gap: 7 }}>
-              {prayerIconName && <span style={{ display: "flex", color: prayerColor }}><PrayerIcon name={prayerIconName} size={15} /></span>}
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.7px", textTransform: "uppercase", color: urgent ? ink(prayerColor) : "var(--gold)", marginBottom: 6, display: "flex", alignItems: "center", gap: 7 }}>
+              {prayerIconName && <span style={{ display: "flex", color: ink(prayerColor) }}><PrayerIcon name={prayerIconName} size={15} /></span>}
               {prayerEyebrow || phase.eyebrow}
             </div>
             <div className="serif" style={{ fontSize: 27, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.12, letterSpacing: "-0.3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
@@ -249,7 +249,7 @@ export default function NowCard({
                       border: `2px solid ${done ? "transparent" : isNext ? goldA(70) : "var(--color-border-secondary)"}`,
                       boxShadow: isNext && !done ? `0 0 0 4px ${goldA(15)}` : "none",
                     }} />
-                    <span style={{ fontSize: 10.5, color: done ? "var(--text-secondary)" : "var(--text-muted)", fontWeight: done ? 600 : 400, letterSpacing: "0.2px" }}>{p}</span>
+                    <span style={{ fontSize: 11.5, color: done ? "var(--text-secondary)" : "var(--text-muted)", fontWeight: done ? 600 : 400, letterSpacing: "0.2px" }}>{p}</span>
                   </button>
                 );
               })}
@@ -277,7 +277,7 @@ export default function NowCard({
             </svg>
             <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", lineHeight: 1 }}>
               <span className="serif" style={{ fontSize: 18, fontWeight: 600, color: focusPct >= 100 ? "var(--color-text-success)" : "var(--text-primary)" }}>{focusMins}</span>
-              <span style={{ fontSize: 9.5, color: "var(--text-muted)", marginTop: 3 }}>/ {focusGoal}m</span>
+              <span style={{ fontSize: 10.5, color: "var(--text-muted)", marginTop: 3 }}>/ {focusGoal}m</span>
             </div>
           </button>
 

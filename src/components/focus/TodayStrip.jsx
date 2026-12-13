@@ -78,7 +78,7 @@ export default function TodayStrip({ focusLog, todayMins, streak, goalMins, onEd
           </span>
         </div>
         {streak > 0 && (
-          <span style={{ ...S.pill(noorA(15), "var(--noor)"), display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 600 }}><Icon name="flame" size={13} /> {streak}-day streak</span>
+          <span style={{ ...S.pill(noorA(15), "var(--noor-ink)"), display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 600 }}><Icon name="flame" size={13} /> {streak}-day streak</span>
         )}
       </div>
 
@@ -158,7 +158,7 @@ export default function TodayStrip({ focusLog, todayMins, streak, goalMins, onEd
       {/* weekday labels, aligned to the columns above */}
       <div style={{ display: "flex", gap: 6, marginTop: 7 }}>
         {days.map((d) => (
-          <div key={d.key} style={{ flex: 1, textAlign: "center", fontSize: 10, color: d.isToday ? "var(--gold)" : "var(--text-muted)", fontWeight: d.isToday ? 700 : 400 }}>
+          <div key={d.key} style={{ flex: 1, textAlign: "center", fontSize: 11, color: d.isToday ? "var(--gold)" : "var(--text-muted)", fontWeight: d.isToday ? 700 : 400 }}>
             {d.label}
           </div>
         ))}

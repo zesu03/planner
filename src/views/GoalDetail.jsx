@@ -4,7 +4,7 @@ import { daysLeft, fmt, todayStr, addDays } from "../lib/dates";
 import { isGoalDone, pct, habitGoalRate, isRecurring, isScheduledOn, isDoneOn, recurringStreak, scheduleLabel, DOW_LABELS, DOW_LONG } from "../lib/goals";
 import { fmtMins, fmtTime } from "../lib/focus";
 import * as goalStats from "../lib/goalStats";
-import { goldA, goldLight, S } from "../lib/styles";
+import { goldA, goldLight, S, ink } from "../lib/styles";
 import EmptyState from "../components/EmptyState";
 import { Icon } from "../components/icons";
 import TypeToggle from "../components/goal-form/TypeToggle";
@@ -281,9 +281,9 @@ export default function GoalDetail({ selected, goBack }) {
                 transform="rotate(-90 33 33)" style={{ transition: "stroke-dashoffset 0.5s ease", opacity: done ? 0.6 : 1 }} />
             </svg>
             <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center" }}>
-              <span className="serif" style={{ fontSize: ringPct === 100 ? 13 : 16, fontWeight: 600, color: CAT_COLORS[selected.category], lineHeight: 1 }}>{ringPct}%</span>
+              <span className="serif" style={{ fontSize: ringPct === 100 ? 13 : 16, fontWeight: 600, color: ink(CAT_COLORS[selected.category]), lineHeight: 1 }}>{ringPct}%</span>
               {habitRate != null && (
-                <span style={{ fontSize: 8, letterSpacing: "0.3px", textTransform: "uppercase", color: "var(--text-muted)", marginTop: 1 }}>habits</span>
+                <span style={{ fontSize: 9.5, letterSpacing: "0.3px", textTransform: "uppercase", color: "var(--text-muted)", marginTop: 1 }}>habits</span>
               )}
             </div>
           </div>
@@ -299,7 +299,7 @@ export default function GoalDetail({ selected, goBack }) {
               {selected.title}
             </h3>
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <span style={S.pill(CAT_COLORS[selected.category] + "22", CAT_COLORS[selected.category])}>
+              <span style={S.pill(CAT_COLORS[selected.category] + "22", ink(CAT_COLORS[selected.category]))}>
                 {selected.category}
               </span>
               {done ? (
@@ -450,7 +450,7 @@ export default function GoalDetail({ selected, goBack }) {
                     <div style={{ fontSize: 11, color: "var(--text-muted)", letterSpacing: "0.4px", textTransform: "uppercase", marginBottom: 2 }}>
                       Last 7 days
                     </div>
-                    <div style={{ fontSize: 16, fontWeight: 500, color: focusRhythm.last7Mins > 0 ? cat : "var(--text-muted)" }}>
+                    <div style={{ fontSize: 16, fontWeight: 500, color: focusRhythm.last7Mins > 0 ? ink(cat) : "var(--text-muted)" }}>
                       {fmtMins(focusRhythm.last7Mins)}
                     </div>
                   </div>
@@ -458,7 +458,7 @@ export default function GoalDetail({ selected, goBack }) {
                     <div style={{ fontSize: 11, color: "var(--text-muted)", letterSpacing: "0.4px", textTransform: "uppercase", marginBottom: 2 }}>
                       Last 30 days
                     </div>
-                    <div style={{ fontSize: 16, fontWeight: 500, color: focusRhythm.last30Mins > 0 ? cat : "var(--text-muted)" }}>
+                    <div style={{ fontSize: 16, fontWeight: 500, color: focusRhythm.last30Mins > 0 ? ink(cat) : "var(--text-muted)" }}>
                       {fmtMins(focusRhythm.last30Mins)}
                     </div>
                   </div>

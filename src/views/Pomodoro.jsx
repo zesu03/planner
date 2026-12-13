@@ -8,7 +8,7 @@ import { fmtTime, fmtMins, getFocusSeconds, focusStreakDays, minsForDay, parseDu
 import { nextPrayerNudge, NUDGE_THRESHOLD_MINS } from "../lib/jamaah";
 import { isGoalDone, pct, isRecurring, isScheduledOn, isDoneOn } from "../lib/goals";
 import { getAudioCtx } from "../lib/audio";
-import { goldA, S } from "../lib/styles";
+import { goldA, S, ink } from "../lib/styles";
 import { usePictureInPicture } from "../hooks/usePictureInPicture";
 import MiniTimer from "../components/MiniTimer";
 import FullscreenDial from "../components/FullscreenDial";
@@ -441,7 +441,7 @@ export default function Pomodoro({
                 <div style={{ fontSize: 16, fontWeight: 500, color: "var(--text-primary)" }}>
                   {activeTask.text}
                 </div>
-                <div style={{ fontSize: 13, color: catColor, marginTop: 4 }}>
+                <div style={{ fontSize: 13, color: ink(catColor), marginTop: 4 }}>
                   <span style={{ width: 7, height: 7, borderRadius: "50%", background: catColor, display: "inline-block", marginRight: 6, verticalAlign: "middle" }} />
                   {activeGoal.title} · ETA {activeTask.eta}m
                 </div>
@@ -460,7 +460,7 @@ export default function Pomodoro({
                     <span style={{ fontSize: 11, color: "var(--text-muted)", letterSpacing: "0.4px", textTransform: "uppercase", fontWeight: 600 }}>
                       Goal progress
                     </span>
-                    <span style={{ fontSize: 13, fontWeight: 600, color: catColor }}>
+                    <span style={{ fontSize: 13, fontWeight: 600, color: ink(catColor) }}>
                       {goalPct}%
                     </span>
                   </div>
@@ -596,7 +596,7 @@ export default function Pomodoro({
                   <span style={{
                     fontSize: 12,
                     fontWeight: 500,
-                    color: cat,
+                    color: ink(cat),
                     border: `0.5px solid ${cat}66`,
                     padding: "3px 10px",
                     borderRadius: 99,

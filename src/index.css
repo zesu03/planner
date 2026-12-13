@@ -56,6 +56,9 @@ body {
   /* Secondary accent — warm gold. Use via var(--noor) / noorA(). */
   --noor: #e0c06a;
   --noor-soft: rgba(224,192,106,0.16);
+  /* Text in the secondary accent. Same as --noor here (9.7:1); light mode
+     needs a deeper value — use this, not --noor, for TEXT. */
+  --noor-ink: #e0c06a;
   /* Text colour on a filled accent button (dark ink on the light jade). */
   --on-accent: #10160f;
   --bg-primary: #0f1310;
@@ -130,6 +133,31 @@ body {
   --color-background-danger:  rgba(214,95,82,0.15);
   --color-background-warning: rgba(214,168,95,0.2);
   --color-background-success: rgba(127,190,143,0.18);
+
+  /* ── Ink: text-safe variants of the categorical palettes ─────────────
+     PRAYER_COLORS / CAT_COLORS are tuned as FILLS (bars, dots, tints) and
+     several fail as text — in light mode all of them do (Dhuhr gold 1.8:1
+     on cream). Each --ink-* is the most saturated mix of the swatch toward
+     --text-primary that clears 4.5:1 on card, page AND secondary surfaces
+     in this theme — and on the swatch's own 20% tint over the card, since pills,
+     done-boxes and qaza rows sit on exactly that (minus a small margin). Use via ink(color) from
+     lib/styles.js for any TEXT or icon in a palette colour; keep the raw
+     colour for fills. Values are generated, and lib/styles.test.js
+     re-verifies every one against the surfaces above. */
+  --ink-fajr: #8f95cd;
+  --ink-sunrise: #dd9a4e;
+  --ink-dhuhr: #d9b85e;
+  --ink-asr: #d58f54;
+  --ink-maghrib: #d68566;
+  --ink-isha: #a193c8;
+  --ink-tahajjud: #9490bc;
+  --ink-health: #4db086;
+  --ink-career: #9b92d4;
+  --ink-learning: #67a3cd;
+  --ink-finance: #cb9a44;
+  --ink-personal: #d88661;
+  --ink-deen: #d9b85e;
+  --ink-other: #a59c86;
   --border-radius-lg: 16px;
   --border-radius-md: 12px;
   --border-radius-sm: 8px;
@@ -138,6 +166,8 @@ body {
   --body-glow-1: rgba(124,195,157,0.16);  /* jade, top-left */
   --body-glow-2: rgba(224,192,106,0.14);  /* warm gold, top-right */
   --input-bg: rgba(31, 39, 30, 0.9);
+  /* Input outline — WCAG 1.4.11 wants >=3:1 for a control's boundary. */
+  --input-border: rgba(210,180,99,0.5);
   --btn-default-bg: rgba(23, 29, 23, 0.72);
 
   /* Elevation tokens — theme-aware. Deeper + softer than the old charcoal
@@ -145,6 +175,11 @@ body {
      separate from the background. */
   --shadow-button: 0 4px 16px rgba(0,0,0,0.38);
   --shadow-card:   0 10px 30px rgba(3,5,18,0.5);
+  /* Resting lift for EVERY card (S.card). Card and page differ by only ~1.1:1
+     in luminance, so without this a card was defined by a hairline alone. A
+     faint top highlight + short drop shadow gives a crisp edge without the
+     heavy hero shadow above. */
+  --shadow-card-rest: inset 0 1px 0 rgba(255,255,255,0.035), 0 2px 10px rgba(0,0,0,0.30);
   --shadow-modal:  0 24px 70px rgba(2,3,12,0.62);
   --shadow-pop:    0 14px 34px rgba(3,5,18,0.5);
 }
@@ -157,18 +192,19 @@ body {
   --gold-light: rgba(47,107,83,0.12);
   --noor: #a8802f;           /* secondary accent — ochre gold */
   --noor-soft: rgba(168,128,47,0.14);
+  --noor-ink: #6b5322;        /* ochre as text: 4.8:1+ on sand (--noor is 3.0–3.4) */
   --on-accent: #f6f1e4;      /* light text on the dark emerald button */
   --bg-primary: #f1e9d8;
   --bg-secondary: #ece1c4;
   --bg-card: #fbf6ea;
-  --border: rgba(60,90,60,0.3);
+  --border: rgba(60,90,60,0.4);
   --text-primary: #1e1a12;
   --text-secondary: #4a4327; /* ~9:1 on bg-card */
   --text-muted: #5c5334; /* ~7:1 on bg-card — WCAG AAA */
 
   --color-background-secondary: #efe6cf;
-  --color-border-tertiary: rgba(60,90,60,0.28);
-  --color-border-secondary: rgba(60,90,60,0.44);
+  --color-border-tertiary: rgba(60,90,60,0.36);
+  --color-border-secondary: rgba(60,90,60,0.5);
   --color-border-danger: rgba(154,52,40,0.4);
   --color-border-warning: rgba(192,140,40,0.5);
   --color-border-success: rgba(58,107,52,0.45);
@@ -179,6 +215,22 @@ body {
   --color-background-warning: rgba(192,140,40,0.18);
   --color-background-success: rgba(58,107,52,0.16);
 
+  /* Ink (see the dark block): same hues, deepened until they read on sand. */
+  --ink-fajr: #555a90;
+  --ink-sunrise: #7f5b31;
+  --ink-dhuhr: #726134;
+  --ink-asr: #825832;
+  --ink-maghrib: #8f4e34;
+  --ink-isha: #655985;
+  --ink-tahajjud: #595597;
+  --ink-health: #316c50;
+  --ink-career: #61588f;
+  --ink-learning: #3b6480;
+  --ink-finance: #7b5d27;
+  --ink-personal: #8b5034;
+  --ink-deen: #726134;
+  --ink-other: #68614f;
+
   /* Focus ring tuned per-theme — gold is much darker in light mode, so the
      halo needs a slightly higher mix to read on cream backgrounds. */
   --focus-ring-color: color-mix(in srgb, var(--gold) 60%, transparent);
@@ -188,12 +240,14 @@ body {
   --body-glow-1: rgba(47,107,83,0.14);   /* emerald */
   --body-glow-2: rgba(168,128,47,0.14);  /* ochre gold */
   --input-bg: rgba(255,251,240,0.92);
+  --input-border: rgba(60,90,60,0.7);   /* 3.4:1 on card, 3.1:1 on page */
   --btn-default-bg: rgba(251,246,234,0.85);
 
   /* Light-mode shadows: lighter + smaller spread, since dark shadows on
      cream backgrounds quickly read as muddy stains. */
   --shadow-button: 0 2px 8px rgba(60,40,8,0.08);
   --shadow-card:   0 4px 16px rgba(60,40,8,0.10);
+  --shadow-card-rest: 0 1px 2px rgba(60,40,8,0.07), 0 4px 14px rgba(60,40,8,0.07);
   --shadow-modal:  0 16px 48px rgba(60,40,8,0.22);
   --shadow-pop:    0 8px 22px rgba(60,40,8,0.14);
 }
@@ -231,7 +285,7 @@ h1, h2, h3 {
 
 input, textarea, select {
   background: var(--input-bg);
-  border: 0.5px solid var(--color-border-secondary);
+  border: 1px solid var(--input-border);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   font-family: inherit;
@@ -542,7 +596,7 @@ select:focus-visible {
 .stats-hero-ring { position: relative; width: 74px; height: 74px; flex: none; }
 .stats-hero-ring .lab { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
 .stats-hero-ring .lab b { font-family: "Fraunces", Georgia, serif; font-size: var(--font-size-lg); font-weight: var(--fw-semibold); display: block; line-height: 1; }
-.stats-hero-ring .lab span { font-size: 9px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+.stats-hero-ring .lab span { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 .stats-hero-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 10px; }
 .stat-chip { background: var(--bg-card); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 10px 12px; }
 .stat-chip .k { font-size: var(--font-size-xs); color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
@@ -686,8 +740,8 @@ select:focus-visible {
   background: var(--bg-card); border: 0.5px solid var(--border); color: var(--text-secondary);
 }
 .status-chip--muted { font-weight: 400; color: var(--text-muted); }
-.status-chip--warning { background: rgba(201,168,76,0.15); border-color: rgba(201,168,76,0.5); color: var(--gold); }
-.status-chip--danger { background: rgba(199,90,58,0.15); border-color: rgba(199,90,58,0.5); color: #c75a3a; }
+.status-chip--warning { background: var(--color-background-warning); border-color: var(--color-border-warning); color: var(--color-text-warning); }
+.status-chip--danger { background: var(--color-background-danger); border-color: var(--color-border-danger); color: var(--color-text-danger); }
 button.status-chip--focus {
   background: color-mix(in srgb, var(--gold) 15%, transparent);
   border-color: color-mix(in srgb, var(--gold) 40%, transparent);
@@ -1152,19 +1206,21 @@ button.status-chip--focus:hover { border-color: var(--gold); }
 .pbox:disabled { cursor: default; }
 .pbox .pbox-top { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--c); }
 .pbox .pbox-ic { display: grid; place-items: center; margin: 0 auto 8px; width: 36px; height: 36px;
-  border-radius: 11px; background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--c); }
-.pbox .pbox-nm { font-size: 16px; font-weight: 600; line-height: 1.15; color: var(--c);
+  border-radius: 11px; background: color-mix(in srgb, var(--c) 20%, transparent); color: var(--ink, var(--c)); }
+/* Text + icon use --ink (the theme-aware, contrast-safe variant set per box
+   from lib/styles ink()); --c stays for fills, borders and the top stripe. */
+.pbox .pbox-nm { font-size: 16px; font-weight: 600; line-height: 1.15; color: var(--ink, var(--c));
   display: flex; align-items: center; justify-content: center; gap: 6px; }
 .pbox .pbox-nm .arabic { font-size: 13px; color: var(--text-muted); font-weight: 400; }
 .pbox .pbox-status { margin-top: 9px; font-size: 12px; font-weight: 600; }
 .pbox.done { background: linear-gradient(180deg, color-mix(in srgb, var(--c) 15%, transparent), transparent);
   border-color: color-mix(in srgb, var(--c) 45%, transparent); }
-.pbox.done .pbox-status { color: var(--c); }
+.pbox.done .pbox-status { color: var(--ink, var(--c)); }
 .pbox.pending .pbox-status { color: var(--text-muted); font-weight: 400; }
 .pbox.now { border-color: color-mix(in srgb, var(--c) 70%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 35%, transparent); }
-.pbox .pbox-now { position: absolute; top: 8px; right: 9px; font-size: 9px; font-weight: 700;
-  letter-spacing: .05em; text-transform: uppercase; color: var(--c); }
+.pbox .pbox-now { position: absolute; top: 8px; right: 9px; font-size: 10px; font-weight: 700;
+  letter-spacing: .05em; text-transform: uppercase; color: var(--ink, var(--c)); }
 /* Light mode: the prayer colours are tuned for the dark sky, so at low opacity
    over the sand page the boxes wash out. Boost each box's colour tint + border,
    and deepen the ink (mix toward the dark text token) so the box clearly reads
@@ -1175,12 +1231,6 @@ button.status-chip--focus:hover { border-color: var(--gold); }
 }
 [data-theme="light"] .pbox .pbox-ic {
   background: color-mix(in srgb, var(--c) 26%, transparent);
-  color: color-mix(in srgb, var(--c) 72%, var(--text-primary));
-}
-[data-theme="light"] .pbox .pbox-nm,
-[data-theme="light"] .pbox.done .pbox-status,
-[data-theme="light"] .pbox .pbox-now {
-  color: color-mix(in srgb, var(--c) 72%, var(--text-primary));
 }
 [data-theme="light"] .pbox.done {
   background: color-mix(in srgb, var(--c) 20%, var(--bg-card));

@@ -393,7 +393,6 @@ export default function Dashboard({
               borderRadius: 99,
               color: "var(--gold)",
               cursor: "pointer",
-              opacity: 0.85,
               whiteSpace: "nowrap",
             }}>
             {copiedKey === verseOfDay.verseKey ? "✓ Copied" : "⧉ Copy"}
@@ -410,9 +409,8 @@ export default function Dashboard({
               background: saved ? goldA(18) : "transparent",
               border: `0.5px solid ${goldA(35)}`,
               borderRadius: 99,
-              color: "var(--gold)",
+              color: saved ? "var(--text-secondary)" : "var(--gold)",
               cursor: saved ? "default" : "pointer",
-              opacity: saved ? 0.6 : 0.85,
               whiteSpace: "nowrap",
             }}>
             {saved ? "★ Saved" : "☆ Save"}
@@ -440,7 +438,6 @@ export default function Dashboard({
                     borderRadius: 99,
                     color: "var(--gold)",
                     cursor: "pointer",
-                    opacity: 0.8,
                   }}>
                   ↻
                 </button>
@@ -473,7 +470,6 @@ export default function Dashboard({
                     borderRadius: 99,
                     color: "var(--text-secondary)",
                     cursor: "pointer",
-                    opacity: 0.75,
                     whiteSpace: "nowrap",
                   }}>
                   <span style={{ display: "inline-flex", verticalAlign: "middle", marginRight: 4 }}><Icon name="verse" size={13} /></span>{savedCount} saved

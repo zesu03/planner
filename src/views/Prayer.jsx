@@ -12,7 +12,7 @@ import {
   isNotificationsSupported,
   requestPermissionAndToken,
 } from "../lib/notifications";
-import { S, ON_PRAYER_COLOR } from "../lib/styles";
+import { S, ON_PRAYER_COLOR, ink } from "../lib/styles";
 
 // Arabic name + time-of-day descriptor per prayer, for the row subtitles.
 const PRAYER_META = {
@@ -192,15 +192,19 @@ export default function Prayer({
             {nextPrayer && (() => {
               const due = !!nextPrayer.due;
               const accent = PRAYER_COLORS[nextPrayer.name] || "#e0c06a";
+              // Text on the always-dark sky card: lift toward its light ink so the
+              // darker swatches (Fajr) still clear 4.5:1. Theme-aware ink() would
+              // go dark-on-dark here in light mode.
+              const accentOnSky = `color-mix(in srgb, ${accent} 82%, #f1efe4)`;
               const eyebrow = due ? "Due now · not prayed" : nextPrayer.tomorrow ? "Tomorrow's first prayer" : "Next prayer";
               const left = due ? prayerWindowRemaining(prayerTimes, nextPrayer.name, now) : null;
               const ending = left != null && left <= WINDOW_ENDING_SOON_MINS;
               return (
                 <div className="day-arc-next">
-                  <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.13em", textTransform: "uppercase", color: accent }}>{eyebrow}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.13em", textTransform: "uppercase", color: accentOnSky }}>{eyebrow}</div>
                   <div className="serif" style={{ fontSize: 30, fontWeight: 600, marginTop: 4, lineHeight: 1.15, color: "#f1efe4" }}>
                     {prayerDisplayName(nextPrayer.name, localDateStr())}
-                    <span className="arabic" style={{ fontSize: 22, color: accent, marginLeft: 8, fontWeight: 400 }}>{PRAYER_META[nextPrayer.name]?.ar}</span>
+                    <span className="arabic" style={{ fontSize: 22, color: accentOnSky, marginLeft: 8, fontWeight: 400 }}>{PRAYER_META[nextPrayer.name]?.ar}</span>
                   </div>
                   <div style={{ fontSize: 15, color: "#c7c3b0", marginTop: 2, fontVariantNumeric: "tabular-nums" }}>{nextPrayer.time}</div>
                   {left != null && (
@@ -239,7 +243,7 @@ export default function Prayer({
                     : done ? `${p} prayed, tap to unmark` : `Mark ${p} prayed`}
                   title={disabled ? `${p} time hasn't started yet (${prayerTimes[p]})` : done ? `${p} prayed — tap to unmark` : `Mark ${p} prayed`}
                   className={`pbox ${done ? "done" : "pending"}${isCurrent ? " now" : ""}${burstKey === p ? " mark-burst" : ""}`}
-                  style={{ "--c": color, opacity: disabled ? 0.5 : 1, cursor: disabled ? "default" : "pointer" }}>
+                  style={{ "--c": color, "--ink": ink(color), opacity: disabled ? 0.5 : 1, cursor: disabled ? "default" : "pointer" }}>
                   {isCurrent && <span className="pbox-now">now</span>}
                   <span className="pbox-top" />
                   <span className="pbox-ic"><PrayerIcon name={p} size={20} /></span>
@@ -278,7 +282,7 @@ export default function Prayer({
                     alignItems: "center", justifyContent: "center", flexShrink: 0,
                   }}><PrayerIcon name={vp} size={18} /></span>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 500, color }}>Voluntary · {vp}</div>
+                    <div style={{ fontSize: 15, fontWeight: 500, color: ink(color) }}>Voluntary · {vp}</div>
                     <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
                       {lastThird ? `Best after ${lastThird} (last third of the night)` : "Pray in the last third of the night"}
                       {streak > 0 && (<> · <Icon name="flame" size={12} style={{ verticalAlign: "-2px", color: "var(--gold)" }} /> {streak} day streak</>)}
@@ -372,14 +376,14 @@ export default function Prayer({
                           <span style={{
                             width: 32, height: 32, borderRadius: 9, flexShrink: 0,
                             display: "flex", alignItems: "center", justifyContent: "center",
-                            background: `color-mix(in srgb, ${color} 16%, transparent)`, color,
+                            background: `color-mix(in srgb, ${color} 16%, transparent)`, color: ink(color),
                           }}><PrayerIcon name={p} size={16} /></span>
                           <div style={{ flex: "1 1 auto", minWidth: 0 }}>
                             <div style={{ fontSize: 15, fontWeight: 500, color: "var(--text-primary)" }}>{p}</div>
                             <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 1 }}>
                               {start ? `Starts ${start}` : "Start time —"}
                               {offset != null && offset > 0 && (
-                                <span style={{ color }}> · jamāʿah +{offset} min</span>
+                                <span style={{ color: ink(color) }}> · jamāʿah +{offset} min</span>
                               )}
                             </div>
                           </div>
@@ -816,7 +820,7 @@ function RemindersPanel({ notifications, updateNotifications }) {
                     color: on ? "var(--text-primary)" : "var(--text-muted)",
                     transition: "background 0.15s, border-color 0.15s, color 0.15s",
                   }}>
-                  {on && <Icon name="check" size={13} style={{ color }} />}
+                  {on && <Icon name="check" size={13} style={{ color: ink(color) }} />}
                   {p}
                 </button>
               );
