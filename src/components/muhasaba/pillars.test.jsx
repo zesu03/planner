@@ -39,6 +39,30 @@ describe("FaraidSection", () => {
     fireEvent.change(screen.getByPlaceholderText(/qaza after Maghrib/), { target: { value: "made up Asr" } });
     expect(updateEntry).toHaveBeenCalledWith({ makeupNote: "made up Asr" });
   });
+
+  it("in Ramadan adds a tappable Fast pill and lists Tarawih among the voluntary", () => {
+    const onToggleFast = vi.fn();
+    render(
+      <FaraidSection
+        entry={base()}
+        updateEntry={vi.fn()}
+        dayPrayersDone={[]}
+        dayVoluntaryDone={[]}
+        voluntaryPrayers={["Tarawih", "Tahajjud"]}
+        fast={{ done: false }}
+        onToggleFast={onToggleFast}
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /tap to log the fast/ }));
+    expect(onToggleFast).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Tarawih")).toBeTruthy();
+    expect(screen.getByText("none tonight — Tarawih is after Isha")).toBeTruthy();
+  });
+
+  it("shows no Fast pill outside Ramadan", () => {
+    render(<FaraidSection entry={base()} updateEntry={vi.fn()} dayPrayersDone={[]} dayVoluntaryDone={[]} />);
+    expect(screen.queryByRole("button", { name: /fast/i })).toBeNull();
+  });
 });
 
 describe("ManhiyatSection", () => {

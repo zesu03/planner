@@ -69,3 +69,53 @@ describe("NowCard", () => {
     expect(rewardPrayerMark).not.toHaveBeenCalled(); // unmark → no chime
   });
 });
+
+describe("NowCard — Ramadan mode", () => {
+  const ram = { kind: "ramadan", day: 12, lastTen: false };
+
+  it("replaces the location line with the iftar countdown and adds a Fast dot", () => {
+    const onToggleFast = vi.fn();
+    render(<NowCard {...base} prayerCity="London" ramadan={ram} onToggleFast={onToggleFast} onTogglePrayer={vi.fn()} />);
+    // 15:30 → Maghrib 18:20 is 2h 50m away.
+    expect(screen.getByText("Ramadan 12 · iftar 18:20 · in 2h 50m")).toBeTruthy();
+    expect(screen.queryByText("London")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Fast — tap to log/ }));
+    expect(onToggleFast).toHaveBeenCalledTimes(1);
+    expect(rewardPrayerMark).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't repeat the countdown when the headline already counts down to Maghrib", () => {
+    render(<NowCard {...base} nextPrayer={{ name: "Maghrib", time: "18:20" }} ramadan={ram} onToggleFast={vi.fn()} />);
+    expect(screen.getByText("Ramadan 12 · iftar 18:20")).toBeTruthy();
+  });
+
+  it("unlogging the fast doesn't chime", () => {
+    const onToggleFast = vi.fn();
+    render(<NowCard {...base} ramadan={ram} fastDone onToggleFast={onToggleFast} />);
+    fireEvent.click(screen.getByRole("button", { name: /Fast — logged, tap to unlog/ }));
+    expect(onToggleFast).toHaveBeenCalledTimes(1);
+    expect(rewardPrayerMark).not.toHaveBeenCalled();
+  });
+
+  it("before Fajr it counts down to the end of suhoor", () => {
+    vi.setSystemTime(new Date(2026, 5, 15, 4, 10));
+    render(<NowCard {...base} ramadan={ram} onToggleFast={vi.fn()} />);
+    expect(screen.getByText("Ramadan 12 · suhoor ends 05:00 · in 50 min")).toBeTruthy();
+  });
+
+  it("on the eve and on Eid shows a line but no Fast dot", () => {
+    const { unmount } = render(<NowCard {...base} ramadan={{ kind: "eve" }} onToggleFast={vi.fn()} />);
+    expect(screen.getByText("Ramadan begins tomorrow · first tarawih tonight")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Fast/ })).toBeNull();
+    unmount();
+    render(<NowCard {...base} ramadan={{ kind: "eid" }} onToggleFast={vi.fn()} />);
+    expect(screen.getByText("Eid Mubarak")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Fast/ })).toBeNull();
+  });
+
+  it("outside Ramadan keeps the location line and five dots", () => {
+    render(<NowCard {...base} prayerCity="London" onToggleFast={vi.fn()} />);
+    expect(screen.getByText("London")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Fast/ })).toBeNull();
+  });
+});

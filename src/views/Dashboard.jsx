@@ -54,6 +54,10 @@ export default function Dashboard({
   runningTaskText,
   streak,
   todayActive,
+  // Ramadan mode — forwarded to NowCard (status from lib/ramadan, or null).
+  ramadan,
+  fastDone,
+  onToggleFast,
 }) {
   // Saved-verses modal + transient "copied" pill state.
   const [versesOpen, setVersesOpen] = useState(false);
@@ -146,6 +150,9 @@ export default function Dashboard({
         onOpenFocus={() => setView("pomodoro")}
         onOpenMuhasaba={() => { setMuhasabaDay(todayStr()); setView("muhasaba"); }}
         onOpenGoals={() => setView("add")}
+        ramadan={ramadan}
+        fastDone={fastDone}
+        onToggleFast={onToggleFast}
       />
 
       {/* Niyyah — the rotating intention, surfaced right under the hero as a

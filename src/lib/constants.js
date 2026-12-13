@@ -27,6 +27,12 @@ export const FARD_PRAYERS = PRAYERS.filter((p) => p !== "Sunrise");
 // they're excluded from qaza, "prayers today" counts, and Prayer Health.
 // Kept in prayerLog under the same shape so the streak/cell helpers reuse.
 export const VOLUNTARY_PRAYERS = ["Tahajjud"];
+// Ramadan-only entries, also kept in prayerLog under the same day-array shape
+// (so the delta lane, toggles and streak helpers all reuse). Deliberately NOT
+// in VOLUNTARY_PRAYERS: they only surface while Ramadan mode is on (see
+// lib/ramadan.js). Qaza ignores both — it only ever reads QAZA_PRAYERS.
+export const TARAWIH = "Tarawih";   // night prayer after Isha; crosses midnight like Isha
+export const FAST_KEY = "Fast";     // a fasted day (attributed to the day being fasted)
 // Colours mirror the time of day each prayer falls in (cool dawn → warm
 // midday → terracotta sunset → violet night), retuned for the Sand & Jade
 // palette so they read on both the green-black dark base and the sand light
@@ -39,6 +45,7 @@ export const PRAYER_COLORS = {
   Maghrib: "#cf6b47",  // terracotta sunset
   Isha:    "#8a79c0",  // muted violet night
   Tahajjud: "#5f5ba6", // deep indigo
+  Tarawih: "#3f93a0",  // dusky teal (Ramadan nights)
 };
 
 // ── spiritual content ──

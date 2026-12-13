@@ -3,7 +3,10 @@ import {
   FARD_PRAYERS,
   VOLUNTARY_PRAYERS,
   CAT_COLORS,
+  TARAWIH,
+  FAST_KEY,
 } from "../lib/constants";
+import { ramadanDay, isTarawihNight } from "../lib/ramadan";
 import { Icon } from "../components/icons";
 import { fmt, todayStr, addDays, addDaysToStr } from "../lib/dates";
 import { fmtMins } from "../lib/focus";
@@ -35,6 +38,11 @@ export default function Muhasaba({
   aiLoadingDay,
   aiError,
   generateReport,
+  // Ramadan: the user's Hijri offset (settings.hijriOffset) decides whether the
+  // reviewed day is a fasting day / tarawih night; `togglePrayerLogOnDay` lets
+  // the Fast pill log a fast the user forgot to tick on the day.
+  hijriOffset = 0,
+  togglePrayerLogOnDay,
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyOpenDay, setHistoryOpenDay] = useState(null);
@@ -94,7 +102,9 @@ export default function Muhasaba({
 
   // auto-fills for the selected day
   const dayPrayersDone = FARD_PRAYERS.filter((p) => (prayerLog[p] || []).includes(day));
-  const dayVoluntaryDone = VOLUNTARY_PRAYERS.filter((p) => (prayerLog[p] || []).includes(day));
+  const dayVoluntaryList = isTarawihNight(day, hijriOffset) ? [TARAWIH, ...VOLUNTARY_PRAYERS] : VOLUNTARY_PRAYERS;
+  const dayVoluntaryDone = dayVoluntaryList.filter((p) => (prayerLog[p] || []).includes(day));
+  const dayFast = ramadanDay(day, hijriOffset) ? { done: (prayerLog[FAST_KEY] || []).includes(day) } : null;
   const dayFocusMins = focusLog.filter((l) => l.day === day).reduce((s, l) => s + (l.mins || 0), 0);
   const streak = muhasabaStreak(muhasaba);
 
@@ -263,6 +273,9 @@ export default function Muhasaba({
         updateEntry={updateEntry}
         dayPrayersDone={dayPrayersDone}
         dayVoluntaryDone={dayVoluntaryDone}
+        voluntaryPrayers={dayVoluntaryList}
+        fast={dayFast}
+        onToggleFast={togglePrayerLogOnDay ? () => togglePrayerLogOnDay(FAST_KEY, day) : undefined}
       />
 
       {/* 2. Manhiyat */}

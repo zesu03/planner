@@ -14,7 +14,9 @@
 //     weight in the reflection)
 //   - today's prayers done/missed + yesterday's for direct comparison
 //   - seven-day prayer streaks (closes the "you've been on a roll" loop)
-//   - voluntary prayers (Tahajjud) tracked separately from fard
+//   - voluntary prayers (Tahajjud, plus Tarawih on Ramadan nights) tracked
+//     separately from fard
+//   - Ramadan: the day of the month, whether it was fasted, fasts so far
 //   - focus minutes + per-goal breakdown + the honest end-of-session notes
 //   - goals snapshot with one-shot progress + recurring habits' cadence
 //   - qaza ledger so the mentor can name missed-prayer debt
@@ -24,12 +26,13 @@
 //     du'a-check verdict, and per-goal self-verdict
 
 import { addDaysToStr, todayStr, weekdayOf } from "./dates";
-import { PRAYERS, VOLUNTARY_PRAYERS } from "./constants";
+import { PRAYERS, VOLUNTARY_PRAYERS, TARAWIH, FAST_KEY } from "./constants";
+import { hijriLabel, ramadanDay, isTarawihNight } from "./ramadan";
 import { isRecurring, isDoneOn, isScheduledOn, recurringStreak, recurringCompletionRate } from "./goals";
 import { muhasabaStreak } from "./muhasaba";
 import { qazaOwed, QAZA_PRAYERS } from "./qaza";
 
-export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate }) {
+export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate, hijriOffset = 0 }) {
   const entry = muhasaba[day] || {};
   const today = todayStr();
   const isToday = day === today;
@@ -48,7 +51,8 @@ export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, 
   // a 7-day recap per prayer so the mentor can name consistency (or its
   // absence). Voluntary work is one of the strongest spiritual signals;
   // omitting it would make any reflection ignore real effort.
-  const voluntary = VOLUNTARY_PRAYERS.map((p) => {
+  const voluntaryList = isTarawihNight(day, hijriOffset) ? [TARAWIH, ...VOLUNTARY_PRAYERS] : VOLUNTARY_PRAYERS;
+  const voluntary = voluntaryList.map((p) => {
     const log = prayerLog[p] || [];
     const last7 = [];
     let last7Count = 0;
@@ -72,6 +76,19 @@ export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, 
       last7,
     };
   });
+
+  // Ramadan — null outside the month. `fastsSoFar` counts logged fasts from
+  // 1 Ramadan up to this day, so the mentor can see the month's shape.
+  const rDay = ramadanDay(day, hijriOffset);
+  const fastLog = prayerLog[FAST_KEY] || [];
+  const ramadan = rDay
+    ? {
+        day: rDay,
+        lastTen: rDay >= 21,
+        fasted: fastLog.includes(day),
+        fastsSoFar: Array.from({ length: rDay }, (_, i) => addDaysToStr(day, -i)).filter((d) => fastLog.includes(d)).length,
+      }
+    : null;
 
   // Focus — today's mins + breakdown by goal
   const dayFocus = focusLog.filter((l) => l.day === day);
@@ -220,7 +237,9 @@ export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, 
   return {
     day,
     dayOfWeek,
-    hijriHint: isToday ? (hijriDate || null) : null, // we only know today's Hijri date
+    // Computed offline for any day; Aladhan's string (today only) is the fallback.
+    hijriHint: hijriLabel(day, hijriOffset) || (isToday ? (hijriDate || null) : null),
+    ramadan,
     isToday,
     entryUpdatedAt: entry.updatedAt || null,
     prayers: {

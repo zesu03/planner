@@ -12,15 +12,17 @@ export function usePrayerLog({ prayerLog, prayerTimes, applyPrayerLogUpdate, app
   // True if `prayer`'s start time for `day` has already arrived. Prior days
   // are always true (the window opened long ago); future days are false.
   // For today we compare the clock against the prayer's start time. Tahajjud
-  // has no formal start in Aladhan timings — gate it on Isha (its actual
-  // earliest valid moment is after Isha). If timings haven't loaded, we
-  // can't determine the gate, so we don't block.
+  // and Tarawih have no start in Aladhan timings — gate them on Isha (their
+  // earliest valid moment). A fast ("Fast") has no timing key at all, so it's
+  // never blocked: the niyyah is made before Fajr and it can be logged any
+  // time that day. If timings haven't loaded, we can't determine the gate, so
+  // we don't block.
   function prayerStartHasPassed(prayer, day) {
     if (!day) return false;
     const t = todayStr();
     if (day < t) return true;
     if (day > t) return false;
-    const startKey = prayer === "Tahajjud" ? "Isha" : prayer;
+    const startKey = prayer === "Tahajjud" || prayer === "Tarawih" ? "Isha" : prayer;
     const startStr = prayerTimes?.[startKey];
     if (!startStr) return true;
     const [h, m] = startStr.split(":").map(Number);

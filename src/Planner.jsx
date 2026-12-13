@@ -13,7 +13,7 @@ import { signOut } from "firebase/auth";
 
 // Pure helpers and data — no React, no state. See src/lib/.
 import {
-  PRAYERS,
+  PRAYERS, FAST_KEY,
   QUOTES, INTENTIONS,
 } from "./lib/constants";
 import { todayStr, daysLeft, addDaysToStr } from "./lib/dates";
@@ -23,6 +23,7 @@ import { isMuhasabaFilled, muhasabaStreak } from "./lib/muhasaba";
 import { qazaOwed, QAZA_PRAYERS } from "./lib/qaza";
 import { nextPrayer as computeNextPrayer, parsePrayerMarkParam, allFardDone } from "./lib/prayer";
 import { normalizeJamaahTime, FARD } from "./lib/jamaah";
+import { normalizeHijriOffset, hijriLabel, ramadanStatus } from "./lib/ramadan";
 import { dayPhase, prayersToday, focusToday, muhasabaState, yesterdayDua, firstOpenTask, istiqamahStreak, istiqamahActiveToday } from "./lib/daily";
 import { fmtTime, focusStreakDays, STREAK_MILESTONES } from "./lib/focus";
 import { rewardMilestone } from "./lib/feedback";
@@ -215,6 +216,18 @@ export default function Planner({ user }) {
       jamaahTimes: { ...(prev.jamaahTimes || {}), [prayer]: v || null },
     }));
   }
+
+  // Hijri date + Ramadan mode. The Hijri label is computed offline (Intl
+  // Umm al-Qura) shifted by the user's moon-sighting offset
+  // (settings.hijriOffset, -2..+2), so the header, the Ramadan line and the AI
+  // Mirror all agree. Aladhan's string is only a fallback for engines without
+  // that calendar.
+  const hijriOffset = normalizeHijriOffset(userSettings.hijriOffset);
+  function setHijriOffset(v) {
+    updateSettings((prev) => ({ ...prev, hijriOffset: normalizeHijriOffset(v) }));
+  }
+  const hijriToday = hijriLabel(todayStr(), hijriOffset) || hijriDate;
+  const ramadan = ramadanStatus(todayStr(), hijriOffset);
 
   // Celebration toast — single slot, latest wins. Three sources:
   //   1. A goal flipping from open → completedAt today
@@ -503,7 +516,7 @@ export default function Planner({ user }) {
   // only (Generate / Regenerate in the Mirror card); no auto-generation, to
   // save API quota and let the user decide when to be reflected on.
   const { aiLoadingDay, aiError, generateReport } = useReport({
-    goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate, applyMuhasabaUpdate,
+    goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate: hijriToday, hijriOffset, applyMuhasabaUpdate,
   });
 
   const selected   = goals.find(g => g.id===selectedId);
@@ -795,7 +808,7 @@ export default function Planner({ user }) {
   const nextPrayer = computeNextPrayer(prayerTimes, prayerLog, todayStr(), new Date(), addDaysToStr(todayStr(), -1));
 
   const englishDate = new Date().toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
-  const dateLine = hijriDate ? `${englishDate} · ${hijriDate}` : englishDate;
+  const dateLine = hijriToday ? `${englishDate} · ${hijriToday}` : englishDate;
 
   // ── dashboard daily loop ───────────────────────────────────────────────
   // Time-of-day phase drives the NowCard hero's tone + the ambient body glow
@@ -979,7 +992,7 @@ export default function Planner({ user }) {
               string doesn't wrap mid-phrase around the "·" separator. */}
           <div className="sidebar-date">
             <span className="sidebar-date-greg">{englishDate}</span>
-            {hijriDate && <span className="sidebar-date-hijri">{hijriDate}</span>}
+            {hijriToday && <span className="sidebar-date-hijri">{hijriToday}</span>}
           </div>
           <nav aria-label="Primary">
             {NAV_ITEMS.map(({ v, label }) => {
@@ -1115,6 +1128,9 @@ export default function Planner({ user }) {
           runningTaskText={runningTaskText}
           streak={istiqamah}
           todayActive={istiqamahToday}
+          ramadan={ramadan}
+          fastDone={prayerDoneToday(FAST_KEY)}
+          onToggleFast={() => togglePrayerLog(FAST_KEY)}
         />
       )}
 
@@ -1205,6 +1221,9 @@ export default function Planner({ user }) {
           canMarkPrayer={canMarkPrayer}
           canMarkPrayerOnDay={canMarkPrayerOnDay}
           prayerStreak={prayerStreak}
+          ramadan={ramadan}
+          hijriOffset={hijriOffset}
+          setHijriOffset={setHijriOffset}
           notifications={notifications}
           updateNotifications={updateNotifications}
         />
@@ -1253,6 +1272,8 @@ export default function Planner({ user }) {
           aiLoadingDay={aiLoadingDay}
           aiError={aiError}
           generateReport={generateReport}
+          hijriOffset={hijriOffset}
+          togglePrayerLogOnDay={togglePrayerLogOnDay}
         />
       )}
 

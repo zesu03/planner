@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isFriday, prayerDisplayName, nextPrayer, prayerTimesMirrorFresh, parsePrayerMarkParam, allFardDone, aladhanYmd, prayerLocKey, prayerWindowRemaining, fmtMinsLeft } from "./prayer";
+import { prayerDayFor, NIGHT_CROSSING, isFriday, prayerDisplayName, nextPrayer, prayerTimesMirrorFresh, parsePrayerMarkParam, allFardDone, aladhanYmd, prayerLocKey, prayerWindowRemaining, fmtMinsLeft } from "./prayer";
 
 describe("prayerWindowRemaining — how long a due prayer stays on time", () => {
   const T = { Fajr: "05:00", Sunrise: "06:30", Dhuhr: "12:30", Asr: "15:45", Maghrib: "18:20", Isha: "19:50" };
@@ -176,5 +176,22 @@ describe("prayerTimesMirrorFresh — anti-ping-pong tolerance", () => {
     expect(prayerTimesMirrorFresh(null, today, times)).toBe(false);
     expect(prayerTimesMirrorFresh({ date: today }, today, times)).toBe(false);
     expect(prayerTimesMirrorFresh(stored({ Isha: undefined }), today, times)).toBe(false);
+  });
+});
+
+describe("prayerDayFor — night-crossing prayers", () => {
+  const T = { Fajr: "05:12", Isha: "18:59" };
+  const today = () => "2027-02-19";
+  const addDays = (s, n) => (n === -1 && s === "2027-02-19" ? "2027-02-18" : s);
+  const at = (h, m) => new Date(2027, 1, 19, h, m);
+
+  it("attributes Isha, Tahajjud and Tarawih marked before Fajr to the previous evening", () => {
+    for (const p of NIGHT_CROSSING) expect(prayerDayFor(p, T, today, addDays, at(1, 30))).toBe("2027-02-18");
+  });
+
+  it("keeps them on today once Fajr has passed, and never shifts day prayers or a fast", () => {
+    expect(prayerDayFor("Tarawih", T, today, addDays, at(21, 0))).toBe("2027-02-19");
+    expect(prayerDayFor("Fajr", T, today, addDays, at(1, 30))).toBe("2027-02-19");
+    expect(prayerDayFor("Fast", T, today, addDays, at(4, 30))).toBe("2027-02-19");
   });
 });

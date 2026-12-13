@@ -1,12 +1,21 @@
-import { FARD_PRAYERS, VOLUNTARY_PRAYERS, PRAYER_COLORS } from "../../lib/constants";
+import { FARD_PRAYERS, VOLUNTARY_PRAYERS, PRAYER_COLORS, TARAWIH } from "../../lib/constants";
 import { PrayerIcon } from "../icons";
-import { goldA, S, ink } from "../../lib/styles";
+import { goldA, S, ink, tintA } from "../../lib/styles";
 import Section from "./Section";
 
 // Pillar 1 — Fara'id (obligations): the day's fard + voluntary prayer pills
 // (auto from prayerLog), Quran/dhikr entry, and a make-up plan note.
 // (Moved out of views/Muhasaba.jsx during the Phase 5 modular refactor.)
-export default function FaraidSection({ entry, updateEntry, dayPrayersDone, dayVoluntaryDone }) {
+//
+// Ramadan: `fast` ({ done }) adds a "Fast" pill after the five fard — a
+// Ramadan fast is an obligation too — and `onToggleFast` makes it tappable so
+// a missed tap on the day can still be logged at night. `voluntaryPrayers`
+// lists the nafl to show (Tarawih joins Tahajjud on Ramadan nights).
+export default function FaraidSection({
+  entry, updateEntry, dayPrayersDone, dayVoluntaryDone,
+  voluntaryPrayers = VOLUNTARY_PRAYERS, fast = null, onToggleFast,
+}) {
+  const noor = "var(--noor)";
   return (
     <Section n="1" title="Fara'id — Obligations" hint="The first thing accounted for on the Day of Judgement is the prayer." accent="#3faa7e">
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
@@ -26,6 +35,20 @@ export default function FaraidSection({ entry, updateEntry, dayPrayersDone, dayV
             </span>
           );
         })}
+        {fast && (
+          <button type="button" onClick={onToggleFast} disabled={!onToggleFast}
+            aria-pressed={fast.done}
+            aria-label={fast.done ? "Fasted — tap to unlog" : "Not logged as fasted — tap to log the fast"}
+            style={{
+              ...S.pill(fast.done ? tintA(noor, 14) : "transparent", fast.done ? ink(noor) : "var(--text-muted)"),
+              border: fast.done ? `0.5px solid ${tintA(noor, 45)}` : "1px dashed var(--color-border-secondary)",
+              display: "inline-flex", alignItems: "center", gap: 5,
+              fontFamily: "inherit", lineHeight: "inherit", minHeight: 0, boxShadow: "none",
+              cursor: onToggleFast ? "pointer" : "default",
+            }}>
+            <span style={{ display: "inline-flex", verticalAlign: "middle", marginRight: 4 }}><PrayerIcon name="Fast" size={15} /></span>Fast{fast.done && <span> ✓</span>}
+          </button>
+        )}
       </div>
 
       {/* Voluntary night prayer (Tahajjud and any other nafl) — quiet
@@ -33,7 +56,7 @@ export default function FaraidSection({ entry, updateEntry, dayPrayersDone, dayV
           effort alongside the obligations when reviewing the day. */}
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, marginBottom: 14, fontSize: 13 }}>
         <span style={{ color: "var(--text-muted)", letterSpacing: "0.3px" }}>Voluntary:</span>
-        {VOLUNTARY_PRAYERS.map((p) => {
+        {voluntaryPrayers.map((p) => {
           const done = dayVoluntaryDone.includes(p);
           const pColor = PRAYER_COLORS[p] || "var(--gold)";
           return (
@@ -48,7 +71,9 @@ export default function FaraidSection({ entry, updateEntry, dayPrayersDone, dayV
         })}
         {dayVoluntaryDone.length === 0 && (
           <span style={{ color: "var(--text-muted)", fontStyle: "italic" }}>
-            none tonight — Tahajjud is in the last third of the night
+            {voluntaryPrayers.includes(TARAWIH)
+              ? "none tonight — Tarawih is after Isha"
+              : "none tonight — Tahajjud is in the last third of the night"}
           </span>
         )}
       </div>

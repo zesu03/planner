@@ -99,3 +99,26 @@ describe("usePrayerLog.prayerStreak", () => {
     expect(setup({ prayerLog: log }).result.current.prayerStreak("Fajr")).toBe(0);
   });
 });
+
+describe("usePrayerLog — Ramadan entries", () => {
+  const RT = { Fajr: "05:00", Dhuhr: "12:30", Maghrib: "17:30", Isha: "19:00" };
+
+  it("gates tonight's Tarawih on Isha, like Tahajjud", () => {
+    const { result } = setup({ prayerTimes: RT });
+    expect(result.current.canMarkPrayerOnDay("Tarawih", TODAY)).toBe(false); // noon
+    vi.setSystemTime(new Date("2026-08-31T19:30:00Z"));
+    const after = setup({ prayerTimes: RT });
+    expect(after.result.current.canMarkPrayerOnDay("Tarawih", TODAY)).toBe(true);
+  });
+
+  it("lets a fast be logged at any time of the day, without touching qaza", () => {
+    vi.setSystemTime(new Date("2026-08-31T04:00:00Z")); // suhoor time, before Fajr
+    const { result, applyPrayerLogUpdate, applyQazaUpdate } = setup({ prayerTimes: RT });
+    expect(result.current.canMarkPrayer("Fast")).toBe(true);
+    result.current.togglePrayerLog("Fast");
+    expect(applyPrayerLogUpdate.mock.calls[0][0]({})).toEqual({ Fast: [TODAY] });
+    // The ledger updater runs but leaves qaza untouched for a non-fard key.
+    const q = { version: 2, startDate: "2026-08-01", lastSettledDate: "2026-08-30", owed: { Fajr: 3 } };
+    expect(applyQazaUpdate.mock.calls[0][0](q)).toBe(q);
+  });
+});

@@ -11,7 +11,7 @@
 // Dhuhr hasn't begun. `currentPrayerWindow` returns null in that gap.
 //
 // ── Day-attribution rule ───────────────────────────────────────────────
-// Isha and Tahajjud windows cross midnight. If the user marks them
+// Isha, Tahajjud and Tarawih windows cross midnight. If the user marks them
 // between local midnight and today's Fajr, the act belongs to YESTERDAY's
 // prayer window — the user prayed "last night's" Isha, not "tomorrow
 // night's." `prayerDayFor` encodes that rule and is the single source of
@@ -163,7 +163,7 @@ export function fmtMinsLeft(mins) {
 // Which calendar day does a "Mark prayed" tap for `prayer` belong to?
 // For day-prayers (Fajr/Dhuhr/Asr/Maghrib) the answer is always today —
 // their windows fit inside one solar day. For night-crossing prayers
-// (Isha, Tahajjud), a tap between local midnight and today's Fajr is
+// (Isha, Tahajjud, Tarawih), a tap between local midnight and today's Fajr is
 // attributed to YESTERDAY's window.
 //
 // Inputs are simple values so this stays pure and testable:
@@ -175,8 +175,11 @@ export function fmtMinsLeft(mins) {
 //   - addDaysToStrFn: callable to step a date string by N days (also from
 //     lib/dates, passed in for the same reason)
 //   - now: optional Date for tests (defaults to now)
+// Prayers whose window runs from Isha past midnight to Fajr.
+export const NIGHT_CROSSING = ["Isha", "Tahajjud", "Tarawih"];
+
 export function prayerDayFor(prayer, prayerTimes, todayStrFn, addDaysToStrFn, now = new Date()) {
-  if (prayer !== "Isha" && prayer !== "Tahajjud") return todayStrFn();
+  if (!NIGHT_CROSSING.includes(prayer)) return todayStrFn();
   const nowMins = now.getHours() * 60 + now.getMinutes();
   const fajrMins = (() => {
     const s = prayerTimes?.Fajr;

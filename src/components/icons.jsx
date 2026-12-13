@@ -6,7 +6,7 @@
 // Server push notifications keep emoji (system tray, no React) — that's fine.
 
 import {
-  Sunrise, SunDim, Sun, CloudSun, Sunset, Moon, MoonStar,
+  Sunrise, SunDim, Sun, CloudSun, Sunset, Moon, MoonStar, Star, UtensilsCrossed,
   LayoutDashboard, Target, Timer, BarChart3,
   Flame, Repeat, Search, MapPin, Bell, Trophy, Sprout, Pencil,
   Maximize2, Feather, NotebookPen, Sparkles, HandHeart, Mail, AlertTriangle,
@@ -22,6 +22,8 @@ const PRAYER_ICON = {
   Maghrib: Sunset,   // dusk
   Isha: Moon,        // night
   Tahajjud: MoonStar,// deep night
+  Tarawih: Star,     // Ramadan nights
+  Fast: UtensilsCrossed, // a fasted day
 };
 
 export function PrayerIcon({ name, size = 18, strokeWidth = 1.75, style }) {
@@ -103,6 +105,8 @@ const ICON = {
   sparkles: Sparkles,    // AI mirror / niyyah spark
   mirror: Sparkles,      // AI reflection
   dhikr: Sparkles,       // remembrance (no exact lucide glyph)
+  suhoor: Sunrise,       // Ramadan: suhoor ends at Fajr
+  iftar: Sunset,         // Ramadan: iftar at Maghrib
   dua: HandHeart,        // supplication
   mail: Mail,            // yesterday's du'a note
   moon: Moon,

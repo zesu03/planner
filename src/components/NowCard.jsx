@@ -17,7 +17,8 @@ import { localDateStr } from "../lib/dates";
 import { prayerDisplayName, prayerWindowRemaining, fmtMinsLeft, WINDOW_ENDING_SOON_MINS } from "../lib/prayer";
 import { fmtTime } from "../lib/focus";
 import { rewardPrayerMark } from "../lib/feedback";
-import { goldA, ink } from "../lib/styles";
+import { fastPhase } from "../lib/ramadan";
+import { goldA, ink, tintA } from "../lib/styles";
 
 const OBLIGATORY = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
@@ -72,6 +73,12 @@ export default function NowCard({
   onOpenFocus,
   onOpenMuhasaba,
   onOpenGoals,
+  // Ramadan mode (lib/ramadan ramadanStatus for today, or null). Adds NO
+  // height: the location line becomes the fasting line, and on fasting days
+  // the dot row gains a sixth "Fast" dot.
+  ramadan = null,
+  fastDone = false,
+  onToggleFast,
 }) {
   // Live clock — refresh the countdown + displayed time every 30s.
   const [now, setNow] = useState(() => new Date());
@@ -166,6 +173,30 @@ export default function NowCard({
     prayerLabel = `${prayerDisplayName(nextPrayer.name, localDateStr())} · ${fmtCountdown(countdown)}`;
     prayerColor = PRAYER_COLORS[nextPrayer.name] || "var(--gold)";
   }
+  // Ramadan line — replaces the location line for the month (plus the eve and
+  // Eid), so the card stays the same height.
+  const ramadanLine = (() => {
+    if (!ramadan) return null;
+    if (ramadan.kind === "eve") return { icon: "night", text: "Ramadan begins tomorrow · first tarawih tonight" };
+    if (ramadan.kind === "eid") return { icon: "sparkles", text: "Eid Mubarak" };
+    const head = `Ramadan ${ramadan.day}`;
+    const f = fastPhase(prayerTimes, now);
+    if (!f) return { icon: "night", text: head };
+    // Suhoor ends at Fajr and iftar is at Maghrib — when the headline is
+    // already counting down to that prayer, don't repeat the countdown.
+    const echoes = (p) => nextPrayer?.name === p && !nextPrayer.due && !nextPrayer.tomorrow;
+    const cd = (p) => (echoes(p) ? "" : ` · ${fmtCountdown(f.mins)}`);
+    if (f.phase === "suhoor") return { icon: "suhoor", text: `${head} · suhoor ends ${f.time}${cd("Fajr")}` };
+    if (f.phase === "fasting") return { icon: "iftar", text: `${head} · iftar ${f.time}${cd("Maghrib")}` };
+    return { icon: "suhoor", text: `${head} · suhoor tomorrow ends around ${f.time}` };
+  })();
+  const showFastDot = ramadan?.kind === "ramadan" && !!onToggleFast;
+  const toggleFast = () => {
+    if (!onToggleFast) return;
+    onToggleFast();
+    if (!fastDone) rewardPrayerMark();
+  };
+
   const prayerIconName = prayerTimesSet && nextPrayer ? nextPrayer.name : null;
   const RC = 2 * Math.PI * 32; // focus-ring circumference
 
@@ -205,7 +236,12 @@ export default function NowCard({
                 <Icon name="clock" size={14} /> {windowEnding ? "Ending soon · " : ""}window ends in {fmtMinsLeft(windowLeft)}
               </div>
             )}
-            {prayerCity && prayerTimesSet && (
+            {ramadanLine ? (
+              <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
+                <span style={{ display: "inline-flex", color: "var(--noor-ink)", flexShrink: 0 }}><Icon name={ramadanLine.icon} size={14} /></span>
+                <span>{ramadanLine.text}</span>
+              </div>
+            ) : prayerCity && prayerTimesSet && (
               <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
                 <Icon name="location" size={14} /> {prayerCity}
               </div>
@@ -253,6 +289,31 @@ export default function NowCard({
                   </button>
                 );
               })}
+              {/* Ramadan: a sixth "Fast" dot in the same row — no added height.
+                  Always tappable (a fast is logged for the day being fasted). */}
+              {showFastDot && (
+                <button
+                  type="button"
+                  onClick={toggleFast}
+                  aria-pressed={fastDone}
+                  aria-label={fastDone ? "Fast — logged, tap to unlog" : "Fast — tap to log today's fast"}
+                  title={fastDone ? "Fasting today" : "Log today's fast"}
+                  style={{
+                    display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
+                    flex: 1, minWidth: 0, minHeight: 44, padding: "6px 2px",
+                    background: "none", border: "none", borderRadius: "var(--border-radius-md)",
+                    cursor: "pointer", transition: "background 0.15s ease",
+                  }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = "var(--color-background-secondary)"; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = "none"; }}>
+                  <span style={{
+                    width: 12, height: 12, borderRadius: "50%",
+                    background: fastDone ? "var(--noor)" : "transparent",
+                    border: `2px solid ${fastDone ? "transparent" : tintA("var(--noor)", 55)}`,
+                  }} />
+                  <span style={{ fontSize: 11.5, color: fastDone ? "var(--text-secondary)" : "var(--text-muted)", fontWeight: fastDone ? 600 : 400, letterSpacing: "0.2px" }}>Fast</span>
+                </button>
+              )}
             </div>
           )}
         </div>

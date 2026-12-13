@@ -9,7 +9,7 @@ import { buildReportPayload as buildReportPayloadLib } from "../lib/reportPayloa
 // muhasaba[day].aiReport. Invocation is manual only (button click) with a 30s
 // client cooldown on same-day regenerates (the real guard is the server-side
 // rate limit). Extracted from Planner.jsx during the Phase 3 modular refactor.
-export function useReport({ goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate, applyMuhasabaUpdate }) {
+export function useReport({ goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate, hijriOffset = 0, applyMuhasabaUpdate }) {
   const [aiLoadingDay, setAiLoadingDay] = useState(null); // day being generated, or null
   const [aiError, setAiError] = useState("");
 
@@ -28,8 +28,8 @@ export function useReport({ goals, prayerLog, focusLog, muhasaba, qaza, prayerTi
   // state. We just supply the current data via a context object.
   // Wrapped in useCallback to keep generateReport's deps stable.
   const buildReportPayload = useCallback((day) =>
-    buildReportPayloadLib(day, { goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate }),
-  [goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate]);
+    buildReportPayloadLib(day, { goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate, hijriOffset }),
+  [goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate, hijriOffset]);
 
   const generateReport = useCallback(async (day, { force=false } = {}) => {
     if (!day) return;
