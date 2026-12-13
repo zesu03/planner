@@ -96,6 +96,21 @@ function heatFill(a) {
   return `color-mix(in srgb, var(--gold) ${pct}%, var(--color-background-secondary))`;
 }
 
+// Prayer-health cells by status (see lib/stats prayerHealth). Only "missed"
+// reads as a gap; pending/excused/untracked are visibly neutral so they
+// don't look like failures.
+const HEALTH_CELL_LABEL = { done: "prayed", missed: "missed", pending: "not yet", excused: "excused", untracked: "before tracking" };
+function healthCellStyle(status, color) {
+  switch (status) {
+    case "done": return { background: color };
+    case "missed": return { background: "var(--color-background-secondary)", opacity: 0.6 };
+    case "pending": return { background: "transparent", border: `1px dashed ${color}`, opacity: 0.7 };
+    case "excused": return { background: "repeating-linear-gradient(135deg, var(--color-background-secondary) 0 3px, transparent 3px 6px)", opacity: 0.8 };
+    default: return { background: "transparent", border: "0.5px solid var(--color-border-tertiary)", opacity: 0.35 };
+  }
+}
+const fmtShortDay = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
+
 // A single digest fact as a hero stat chip (icon + label above, value +
 // coloured delta below). direction picks the delta colour + arrow so we
 // don't hard-code which way is "good" globally (Tahajjud up = good, missed
@@ -135,7 +150,9 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
   // ── derived metrics (all pure, from lib/stats) ──
   // These run every render, exactly as the inline IIFEs did before the
   // extraction — no memoization was added or removed.
-  const prayerHealth = stats.prayerHealth(prayerLog);
+  const prayerHealth = stats.prayerHealth(prayerLog, undefined, { qaza });
+  // Under a week of record, a percentage is noise — say how long it's been.
+  const healthYoung = prayerHealth.trackingStart && prayerHealth.trackedDays < 7;
   const voluntary = stats.voluntary(prayerLog);
   // Outstanding makeups per prayer, from the stored owed counter — feeds the
   // interactive Qaza ledger below (relocated here from the Prayer tab so all
@@ -198,16 +215,24 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
           dashboard, not a productivity tab. Per-prayer 30-day daily grid +
           completion rate. */}
       <div className="span-2" style={S.card}>
-        <SectionHeader icon={<Icon name="mosque" size={16} />} title="Prayer health" right={`last ${prayerHealth.DAYS} days`} />
+        <SectionHeader icon={<Icon name="mosque" size={16} />} title="Prayer health"
+          right={healthYoung ? `tracking since ${fmtShortDay(prayerHealth.trackingStart)}` : `last ${prayerHealth.DAYS} days`} />
+        {healthYoung && (
+          <div style={{ fontSize: 12, color: "var(--text-muted)", margin: "-4px 0 10px" }}>
+            Rates count only days since you began tracking — they settle after a week.
+          </div>
+        )}
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {prayerHealth.perPrayer.map((p) => {
             const color = PRAYER_COLORS[p.name];
-            const ratePct = Math.round(p.rate * 100);
+            const ratePct = p.rate == null ? null : Math.round(p.rate * 100);
             const rateColor =
+              ratePct == null ? "var(--text-muted)" :
               ratePct >= 90 ? "var(--color-text-success)" :
               ratePct >= 70 ? "var(--gold)" :
               ratePct >= 50 ? "var(--color-text-warning)" :
                               "var(--color-text-danger)";
+            const last = p.status.length - 1;
             return (
               <div key={p.name} className="prayer-health-row">
                 <div className="prayer-health-row__label" style={{ color }}>
@@ -215,20 +240,19 @@ export default function Stats({ goals, focusLog, muhasaba = {}, prayerLog = {}, 
                   {p.name}
                 </div>
                 <div className="prayer-health-row__strip">
-                  {p.series.map((done, i) => (
-                    <div key={i} title={`${i === p.series.length - 1 ? "today" : `${p.series.length - 1 - i}d ago`} · ${done ? "prayed" : "missed"}`}
+                  {p.status.map((s, i) => (
+                    <div key={i} title={`${i === last ? "today" : `${last - i}d ago`} · ${HEALTH_CELL_LABEL[s]}`}
                       style={{
                         flex: 1,
                         height: 16,
                         minWidth: 2,
-                        background: done ? color : "var(--color-background-secondary)",
-                        opacity: done ? 1 : 0.6,
                         borderRadius: 2,
+                        ...healthCellStyle(s, color),
                       }} />
                   ))}
                 </div>
                 <div className="prayer-health-row__rate" style={{ color: rateColor }}>
-                  {ratePct}%
+                  {ratePct == null ? "—" : `${ratePct}%`}
                 </div>
               </div>
             );

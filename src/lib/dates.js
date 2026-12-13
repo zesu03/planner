@@ -29,6 +29,18 @@ export const localDateStr = (d = new Date()) => _ymdFormatter.format(d);
 
 export const todayStr = () => localDateStr();
 
+// The YYYY-MM-DD date right now in an arbitrary IANA timezone — e.g. the
+// prayer location's zone, which can differ from the device's after travel.
+// Falls back to the device-local date for a missing/invalid zone.
+export const dateInTimeZone = (tz, d = new Date()) => {
+  if (!tz) return localDateStr(d);
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  } catch {
+    return localDateStr(d);
+  }
+};
+
 // Days from today to `due`, computed via local-midnight math so DST and
 // timezone offsets don't introduce off-by-one drift. Negative = overdue.
 export const daysLeft = (due) => {
@@ -45,14 +57,11 @@ export const fmt = (d) => {
   return `${day}/${m}/${y}`;
 };
 
-// Return today's local date plus N days as YYYY-MM-DD.
-export const addDays = (n) => {
-  // Anchor at UTC midnight of today (so setDate moves whole calendar days
-  // unambiguously), then re-format in local timezone.
-  const d = new Date(`${todayStr()}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return localDateStr(d);
-};
+// Return today's local date plus N days as YYYY-MM-DD. Pure string math on
+// the local "today" — the previous version re-formatted a UTC-midnight
+// instant in the LOCAL zone, which west of UTC is still the previous evening,
+// so every result (even addDays(0)) came out one day early.
+export const addDays = (n) => addDaysToStr(todayStr(), n);
 
 // Iterate YYYY-MM-DD strings from startStr (inclusive) up to endStr (exclusive).
 // Operates purely on date strings — noon-UTC anchored to dodge DST drift —

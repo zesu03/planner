@@ -23,10 +23,53 @@ import {
   pickClientOwnedNotifications,
   mergeRefreshedToken,
   deriveConnBadge,
+  deepEqual,
+  notePreGateBases,
+  resolvePreGateEdits,
 } from "./sync";
 
 // These lock the write-safety invariants that prevent data loss. Each block
 // names the invariant it protects.
+
+describe("deepEqual — Firestore-shaped structural equality", () => {
+  it("ignores map key order but not array order", () => {
+    expect(deepEqual({ a: 1, b: { c: [1, 2] } }, { b: { c: [1, 2] }, a: 1 })).toBe(true);
+    expect(deepEqual({ c: [1, 2] }, { c: [2, 1] })).toBe(false);
+  });
+  it("treats null/undefined as absent, including undefined-valued keys", () => {
+    expect(deepEqual(null, undefined)).toBe(true);
+    expect(deepEqual({ a: 1, b: undefined }, { a: 1 })).toBe(true);
+    expect(deepEqual({ a: 1 }, null)).toBe(false);
+  });
+});
+
+describe("pre-gate edits — keep only edits made against current server data", () => {
+  it("notePreGateBases records the FIRST pre-edit value per key (null when new)", () => {
+    const bases = new Map();
+    const before = { g1: { v: 1 } };
+    notePreGateBases(bases, ["g1", "g2"], (k) => before[k]);
+    before.g1 = { v: 2 }; // a later edit must not move the base
+    notePreGateBases(bases, ["g1"], (k) => before[k]);
+    expect(bases.get("g1")).toEqual({ v: 1 });
+    expect(bases.get("g2")).toBeNull();
+  });
+
+  it("keeps an edit when the server still matches its base; drops it when a peer changed it", () => {
+    const bases = new Map([
+      ["same", { title: "A", tasks: [1] }],
+      ["peer", { title: "B", tasks: [1] }],
+      ["new", null],
+      ["gone", { title: "C" }],
+    ]);
+    const server = new Map([
+      ["same", { tasks: [1], title: "A" }],      // unchanged (key order differs)
+      ["peer", { title: "B", tasks: [1, 2] }],   // another device added a task
+    ]);
+    const { keep, drop } = resolvePreGateEdits(bases, server);
+    expect(keep.sort()).toEqual(["new", "same"]);
+    expect(drop.sort()).toEqual(["gone", "peer"]);
+  });
+});
 
 describe("buildDirtyPayload — field-scoped writes", () => {
   const values = {
@@ -107,6 +150,12 @@ describe("savedVersesDelta", () => {
 });
 
 describe("mapMergeDelta / settingsDelta — per-subfield nested merge", () => {
+  it("a cleared jamā'ah time (set to null) is written; a deleted key would not be", () => {
+    const prev = { jamaahTimes: { Fajr: "05:30", Isha: "20:00" } };
+    expect(settingsDelta(prev, { jamaahTimes: { Fajr: null, Isha: "20:00" } }))
+      .toEqual({ settings: { jamaahTimes: { Fajr: { __delta: "set", value: null } } } });
+    expect(settingsDelta(prev, { jamaahTimes: { Isha: "20:00" } })).toBeNull();
+  });
   it("emits only the changed scalar leaf", () => {
     const d = settingsDelta({ theme: "dark", dailyFocusGoalMins: 60 }, { theme: "light", dailyFocusGoalMins: 60 });
     expect(d).toEqual({ settings: { theme: { __delta: "set", value: "light" } } });

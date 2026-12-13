@@ -11,7 +11,8 @@
 // The presentation-only bits (heatFill, StatChip, SectionHeader) stay in the
 // view.
 
-import { localDateStr } from "./dates";
+import { localDateStr, addDaysToStr } from "./dates";
+import { isExcused } from "./qaza";
 import { fmtMins } from "./focus";
 import { VOLUNTARY_PRAYERS } from "./constants";
 import { isRecurring, isScheduledOn, recurringStreak, recurringCompletionRate } from "./goals";
@@ -21,22 +22,55 @@ const FIVE = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 // ── prayer health (last 30 days) ──
 // Five obligatory prayers as a 30-cell daily grid each plus per-prayer
 // completion rate. Sunrise excluded — it's a time marker, not a prayer.
-export function prayerHealth(prayerLog = {}, now = new Date()) {
+//
+// The rate is done / TRACKED days, not done / 30. A day is not tracked when:
+//   - it's before tracking began (the earlier of qaza.startDate and the first
+//     fard log) — a user 10 days in shouldn't read 33% for a perfect record;
+//   - it's inside an excused range (menstruation, travel, … — same rule the
+//     qaza settle pass uses, so the two never disagree about a day);
+//   - it's TODAY and not yet prayed — today stays pending until it rolls over
+//     (again matching qaza: today is never settled).
+// `status[i]` ∈ done | missed | pending | excused | untracked drives the cell
+// styling; `series` keeps the plain done-booleans. `rate` is null when nothing
+// is tracked yet. `trackedDays` lets the view say "tracking since …" while the
+// record is still too short for a percentage to mean much.
+export function prayerHealth(prayerLog = {}, now = new Date(), { qaza = null } = {}) {
   const DAYS = 30;
+  const today = localDateStr(now);
   const days = [];
-  for (let i = DAYS - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    days.push(localDateStr(d));
-  }
+  for (let i = DAYS - 1; i >= 0; i--) days.push(addDaysToStr(today, -i));
+
+  const log = prayerLog || {};
+  let firstLog = null;
+  for (const p of FIVE) for (const d of log[p] || []) if (!firstLog || d < firstLog) firstLog = d;
+  const starts = [qaza?.startDate, firstLog].filter(Boolean).sort();
+  const trackingStart = starts[0] || null;
+  const excused = qaza?.excused || [];
+
+  const dayKind = (day) =>
+    (trackingStart && day < trackingStart) ? "untracked"
+    : isExcused(day, excused) ? "excused"
+    : "tracked";
+  const kinds = days.map(dayKind);
+  // Completed past days in the window that count toward the record.
+  const trackedDays = kinds.filter((k, i) => k === "tracked" && days[i] !== today).length;
+
   const perPrayer = FIVE.map((p) => {
-    const log = prayerLog[p] || [];
-    const series = days.map((day) => log.includes(day));
+    const set = new Set(log[p] || []);
+    const series = days.map((day) => set.has(day));
+    const status = days.map((day, i) => {
+      if (series[i]) return "done"; // a logged prayer always shows, whatever the day
+      if (kinds[i] !== "tracked") return kinds[i];
+      return day === today ? "pending" : "missed";
+    });
     const doneCount = series.filter(Boolean).length;
-    const rate = doneCount / DAYS;
-    return { name: p, series, doneCount, rate };
+    // done / (done + missed): pending, excused and untracked days are neutral.
+    // A prayer logged on an excused day still counts as done.
+    const counted = status.filter((s) => s === "done" || s === "missed").length;
+    const rate = counted ? doneCount / counted : null;
+    return { name: p, series, status, doneCount, rate };
   });
-  return { DAYS, perPrayer };
+  return { DAYS, perPrayer, trackingStart, trackedDays };
 }
 
 // ── voluntary practice (Tahajjud and other nafl prayers) ──

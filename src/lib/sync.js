@@ -230,6 +230,49 @@ export function deriveConnBadge({ loading, loaded, online, serverTimedOut, syncS
   return null;
 }
 
+// ── pre-gate edits (all three subcollections) ────────────────────────────────
+//
+// An edit made before a subcollection's first SERVER snapshot was made against
+// cached (possibly stale) data. Writing it blind could clobber a peer device's
+// newer doc; dropping it loses the user's work. Instead the hook remembers each
+// pending key's value from just before its first edit (the "base"). When the
+// server answers, an edit is kept only if the server copy still equals that
+// base — nobody else changed it — otherwise the server wins.
+
+// Order-insensitive structural equality for Firestore-shaped data (plain
+// objects, arrays, primitives). Firestore doesn't preserve map key order.
+// null and undefined are treated as equal ("absent").
+export function deepEqual(a, b) {
+  if (a === b) return true;
+  if (a == null || b == null) return a == null && b == null;
+  if (typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+  }
+  const ka = Object.keys(a).filter((k) => a[k] !== undefined);
+  const kb = Object.keys(b).filter((k) => b[k] !== undefined);
+  return ka.length === kb.length && ka.every((k) => deepEqual(a[k], b[k]));
+}
+
+// Record the pre-edit value for each changed key, first edit only (a second
+// edit to the same key keeps the original base). null = didn't exist.
+export function notePreGateBases(bases, keys, lookup) {
+  for (const k of keys) if (!bases.has(k)) bases.set(k, lookup(k) ?? null);
+}
+
+// Split pre-gate edits into those safe to keep (server still equals the base)
+// and those superseded by a newer server copy (drop the local edit).
+export function resolvePreGateEdits(bases, serverByKey) {
+  const keep = [];
+  const drop = [];
+  for (const [k, base] of bases) {
+    const server = serverByKey.has(k) ? serverByKey.get(k) : null;
+    (deepEqual(server, base) ? keep : drop).push(k);
+  }
+  return { keep, drop };
+}
+
 // ── muhasaba (day-keyed map) ─────────────────────────────────────────────────
 
 // Which day-keys changed between two muhasaba maps: added/modified (reference

@@ -55,16 +55,56 @@ describe("prayerHealth", () => {
     expect(fajr.series[29]).toBe(true); // today (last cell)
     expect(fajr.series[26]).toBe(true); // 3 days ago
     expect(fajr.doneCount).toBe(2); // the -40 entry is excluded
+    // Tracking began at the -40 log, so all 30 days are tracked: 2 / 30.
     expect(fajr.rate).toBeCloseTo(2 / 30);
 
     const dhuhr = r.perPrayer[1];
     expect(dhuhr.doneCount).toBe(0);
+    // Today's undone Dhuhr is pending, not missed → 0 of 29 past days.
+    expect(dhuhr.status[29]).toBe("pending");
     expect(dhuhr.rate).toBe(0);
   });
 
   it("tolerates a missing prayerLog", () => {
     const r = prayerHealth(undefined, NOW);
     expect(r.perPrayer.every((p) => p.doneCount === 0)).toBe(true);
+    expect(r.perPrayer.every((p) => p.rate === null || p.rate === 0)).toBe(true);
+  });
+
+  it("rates only tracked days — a perfect 10-day record is 100%, not 33%", () => {
+    const start = day(-9);
+    const all = Array.from({ length: 10 }, (_, i) => day(-i));
+    const prayerLog = { Fajr: all, Dhuhr: all, Asr: all, Maghrib: all, Isha: all };
+    const r = prayerHealth(prayerLog, NOW, { qaza: { startDate: start } });
+    expect(r.trackingStart).toBe(start);
+    expect(r.trackedDays).toBe(9); // past days only; today isn't settled
+    for (const p of r.perPrayer) {
+      expect(p.rate).toBe(1);
+      expect(p.status.slice(0, 20).every((s) => s === "untracked")).toBe(true);
+    }
+  });
+
+  it("starts at the EARLIER of qaza.startDate and the first log", () => {
+    const r = prayerHealth({ Fajr: [day(-12)] }, NOW, { qaza: { startDate: day(-5) } });
+    expect(r.trackingStart).toBe(day(-12));
+    // Fajr: 1 done of 12 past tracked days (-12..-1), today pending.
+    expect(r.perPrayer[0].rate).toBeCloseTo(1 / 12);
+  });
+
+  it("treats excused days as neutral (same rule as the qaza settle pass)", () => {
+    const qaza = { startDate: day(-9), excused: [{ from: day(-4), to: day(-2), reason: "travel" }] };
+    const r = prayerHealth({}, NOW, { qaza });
+    const fajr = r.perPrayer[0];
+    expect(fajr.status[29 - 3]).toBe("excused");
+    expect(r.trackedDays).toBe(6); // -9..-1 is 9 days, minus 3 excused
+    expect(fajr.rate).toBe(0);     // 0 of 6 — excused days don't count as misses
+  });
+
+  it("a prayer logged on an excused day still counts as done", () => {
+    const qaza = { startDate: day(-3), excused: [{ from: day(-1), to: day(-1) }] };
+    const r = prayerHealth({ Fajr: [day(-1)] }, NOW, { qaza });
+    // -3, -2 missed; -1 done (excused but prayed); today pending → 1 / 3
+    expect(r.perPrayer[0].rate).toBeCloseTo(1 / 3);
   });
 });
 

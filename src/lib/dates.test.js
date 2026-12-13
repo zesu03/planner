@@ -1,8 +1,21 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import {
   todayStr, localDateStr, daysLeft, fmt, addDays,
-  eachDayBetween, endOfYear, addDaysToStr, weekdayOf,
+  eachDayBetween, endOfYear, addDaysToStr, weekdayOf, dateInTimeZone,
 } from "./dates";
+
+describe("dateInTimeZone — the calendar day at a prayer location", () => {
+  it("reads the date on that zone's clock, not the device's", () => {
+    const instant = new Date("2026-03-01T22:30:00Z");
+    expect(dateInTimeZone("Asia/Kolkata", instant)).toBe("2026-03-02");      // 04:00 next day
+    expect(dateInTimeZone("America/New_York", instant)).toBe("2026-03-01");  // 17:30 same day
+  });
+  it("falls back to the device-local date for a missing or invalid zone", () => {
+    const instant = new Date("2026-03-01T12:00:00Z");
+    expect(dateInTimeZone(undefined, instant)).toBe(localDateStr(instant));
+    expect(dateInTimeZone("Not/AZone", instant)).toBe(localDateStr(instant));
+  });
+});
 
 // TZ is pinned to UTC by vitest.config.js, so local == UTC here and the
 // "today"-relative assertions below are exact.
@@ -44,6 +57,27 @@ describe("addDays", () => {
   it("returns today + n as a date string", () => {
     expect(addDays(0)).toBe(todayStr());
     expect(addDays(7)).toBe(addDaysToStr(todayStr(), 7));
+  });
+
+  // Regression: addDays used to re-format a UTC-midnight instant in the local
+  // zone — west of UTC that's the previous evening, so addDays(0) == yesterday.
+  // TIMEZONE resolves at module load, so re-import under a western zone.
+  it("is not a day early west of UTC", async () => {
+    const prevTz = process.env.TZ;
+    try {
+      process.env.TZ = "America/New_York";
+      vi.resetModules();
+      vi.setSystemTime(new Date("2026-06-16T02:00:00Z")); // 22:00 on 15 Jun in New York
+      const d = await import("./dates");
+      expect(d.todayStr()).toBe("2026-06-15");
+      expect(d.addDays(0)).toBe("2026-06-15");
+      expect(d.addDays(-1)).toBe("2026-06-14");
+      expect(d.addDays(7)).toBe("2026-06-22");
+    } finally {
+      process.env.TZ = prevTz;
+      vi.resetModules();
+      vi.setSystemTime(new Date("2026-06-15T12:00:00Z"));
+    }
   });
 });
 

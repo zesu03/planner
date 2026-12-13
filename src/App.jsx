@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import AuthWrapper from "./AuthWrapper";
 import Planner from "./Planner";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { readFocusSession } from "./lib/focus";
 
 export default function App() {
   // One-shot migration: the FCM service worker used to live at
@@ -33,19 +34,35 @@ export default function App() {
   // the last-seen controller (rather than a mount-time snapshot) also catches
   // updates that land while a long-lived tab stays open. The `refreshing` guard
   // prevents a reload loop.
+  //
+  // While a focus session is running on screen, the reload waits until the app
+  // is backgrounded — the session survives a reload (it's persisted, see
+  // FOCUS_SESSION_KEY), but yanking the dial away mid-session is jarring.
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
     let refreshing = false;
     let lastController = navigator.serviceWorker.controller;
+    const reloadWhenHidden = () => {
+      if (document.visibilityState !== "hidden") return;
+      document.removeEventListener("visibilitychange", reloadWhenHidden);
+      window.location.reload();
+    };
     const onControllerChange = () => {
       const hadController = !!lastController;
       lastController = navigator.serviceWorker.controller;
       if (refreshing || !hadController) return;
       refreshing = true;
+      if (document.visibilityState === "visible" && readFocusSession()?.running) {
+        document.addEventListener("visibilitychange", reloadWhenHidden);
+        return;
+      }
       window.location.reload();
     };
     navigator.serviceWorker.addEventListener("controllerchange", onControllerChange);
-    return () => navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+    return () => {
+      navigator.serviceWorker.removeEventListener("controllerchange", onControllerChange);
+      document.removeEventListener("visibilitychange", reloadWhenHidden);
+    };
   }, []);
 
   return (

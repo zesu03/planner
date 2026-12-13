@@ -2,9 +2,29 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import {
   getSecondsFromMinutes, getFocusSeconds, getBreakSeconds,
   fmtTime, fmtMins, focusStreakDays, STREAK_MILESTONES,
-  minsForDay, parseDuration, durationInputValue,
+  minsForDay, parseDuration, durationInputValue, parseFocusSession,
 } from "./focus";
 import { todayStr, addDaysToStr } from "./dates";
+
+describe("parseFocusSession — restoring an in-flight timer after a reload", () => {
+  const now = 1_800_000_000_000;
+  const base = { taskId: "t1", goalId: "g1", targetMins: 25, targetSec: 1500, accumulatedSec: 0, startedAt: now - 60_000, running: true, savedAt: now - 60_000 };
+
+  it("restores a running session with its original start time", () => {
+    expect(parseFocusSession(JSON.stringify(base), now)).toMatchObject({ running: true, startedAt: now - 60_000, taskId: "t1" });
+  });
+  it("restores a paused session that has banked time", () => {
+    const s = parseFocusSession({ ...base, running: false, startedAt: null, accumulatedSec: 300 }, now);
+    expect(s).toMatchObject({ running: false, startedAt: null, accumulatedSec: 300 });
+  });
+  it("ignores idle, malformed, or week-old sessions", () => {
+    expect(parseFocusSession({ ...base, running: false, startedAt: null }, now)).toBeNull();
+    expect(parseFocusSession("{not json", now)).toBeNull();
+    expect(parseFocusSession({ ...base, targetSec: 0 }, now)).toBeNull();
+    expect(parseFocusSession({ ...base, savedAt: now - 8 * 86400000 }, now)).toBeNull();
+    expect(parseFocusSession(null, now)).toBeNull();
+  });
+});
 
 describe("getSecondsFromMinutes", () => {
   it("converts and rounds, clamps at 0", () => {

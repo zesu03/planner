@@ -1,4 +1,4 @@
-import { PRAYERS, VOLUNTARY_PRAYERS, PRAYER_COLORS } from "../../lib/constants";
+import { FARD_PRAYERS, VOLUNTARY_PRAYERS, PRAYER_COLORS } from "../../lib/constants";
 import { PrayerIcon } from "../icons";
 import { goldA, S } from "../../lib/styles";
 import Section from "./Section";
@@ -10,7 +10,7 @@ export default function FaraidSection({ entry, updateEntry, dayPrayersDone, dayV
   return (
     <Section n="1" title="Fara'id — Obligations" hint="The first thing accounted for on the Day of Judgement is the prayer." accent="#3faa7e">
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-        {PRAYERS.map((p) => {
+        {FARD_PRAYERS.map((p) => {
           const done = dayPrayersDone.includes(p);
           const pColor = PRAYER_COLORS[p];
           return (

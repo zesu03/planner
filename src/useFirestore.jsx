@@ -10,6 +10,8 @@ import {
   diffMuhasabaDays, reconcileMuhasabaSnapshot, seedMuhasabaMerge,
   diffFocusIds, reconcileFocusSnapshot, stampFocusForMigration, seedFocusMerge,
   reconcileGoalsSnapshot, stampGoalsForMigration, seedGoalsMerge,
+  sortFocusByCreatedAt, sortGoalsByCreatedAt,
+  notePreGateBases, resolvePreGateEdits,
   prayerLogDelta, savedVersesDelta, settingsDelta, mapMergeDelta,
   pickClientOwnedNotifications, deriveConnBadge, dUnion,
 } from "./lib/sync";
@@ -51,6 +53,9 @@ const WRITE_DEBOUNCE_MS = 500;
 // link; short enough to surface a genuinely stalled connection (the corporate
 // proxy / blocked Listen channel behind the silent-data-loss incident).
 const SERVER_WATCHDOG_MS = 8000;
+
+// localStorage key for subcollection edits made before the server answered.
+const journalKey = (uid) => `aakhirah_pregate_v1_${uid}`;
 
 // Per-user persistence with debounced writes + flush-on-unload. Storage is a
 // main document at users/{uid} (goals, prayerLog, settings, qaza, savedVerses,
@@ -183,7 +188,83 @@ export function useUserData(userId) {
   const pendingGoalIdsRef = useRef(new Set());
   const goalsTimerRef = useRef(null);
   const goalsMigratedRef = useRef(false);
+  // ── Edits made before a subcollection's write gate opens (see "pre-gate
+  // edits" in lib/sync.js). Each pending key maps to its value just before the
+  // first edit; on the first SERVER snapshot the edit is kept only if the server
+  // still equals that base. Until then the edits are never written — they're
+  // journaled to localStorage so closing the app doesn't lose them, and the next
+  // load resolves them the same way.
+  const preGateBasesRef = useRef({ goals: new Map(), focusLog: new Map(), muhasaba: new Map() });
   useEffect(() => { userIdRef.current = userId; }, [userId]);
+
+  const saveJournal = useCallback(() => {
+    const uid = userIdRef.current;
+    if (!uid) return;
+    const lookup = {
+      goals: (k) => (latestGoalsRef.current || []).find((e) => e.id === k) ?? null,
+      focusLog: (k) => (latestFocusRef.current || []).find((e) => e.id === k) ?? null,
+      muhasaba: (k) => (latestMuhasabaRef.current || {})[k] ?? null,
+    };
+    const out = {};
+    for (const kind of Object.keys(lookup)) {
+      const entries = [];
+      for (const [k, base] of preGateBasesRef.current[kind]) entries.push([k, base, lookup[kind](k)]);
+      if (entries.length) out[kind] = entries;
+    }
+    try {
+      if (Object.keys(out).length) localStorage.setItem(journalKey(uid), JSON.stringify(out));
+      else localStorage.removeItem(journalKey(uid));
+    } catch { /* storage disabled or full — the in-memory edits still stand */ }
+  }, []);
+
+  // Re-queue a previous session's unresolved pre-gate edits for one
+  // subcollection: restore their bases, mark them pending, and show the local
+  // values immediately. The first server snapshot then keeps or drops them.
+  const restoreJournal = useCallback((kind, uid) => {
+    let entries;
+    try { entries = JSON.parse(localStorage.getItem(journalKey(uid)) || "null")?.[kind]; } catch { entries = null; }
+    if (!Array.isArray(entries) || entries.length === 0) return;
+    const bases = preGateBasesRef.current[kind];
+    if (kind === "muhasaba") {
+      const map = { ...(latestMuhasabaRef.current || {}) };
+      for (const [k, base, local] of entries) {
+        if (!bases.has(k)) bases.set(k, base ?? null);
+        pendingMuhasabaDaysRef.current.add(k);
+        if (local == null) delete map[k]; else map[k] = local;
+      }
+      latestMuhasabaRef.current = map;
+      setMuhasaba(map);
+      return;
+    }
+    const isGoals = kind === "goals";
+    const ref = isGoals ? latestGoalsRef : latestFocusRef;
+    const pending = isGoals ? pendingGoalIdsRef.current : pendingFocusIdsRef.current;
+    const byId = new Map((ref.current || []).map((e) => [e.id, e]));
+    for (const [k, base, local] of entries) {
+      if (!bases.has(k)) bases.set(k, base ?? null);
+      pending.add(k);
+      if (local == null) byId.delete(k); else byId.set(k, local);
+    }
+    const arr = (isGoals ? sortGoalsByCreatedAt : sortFocusByCreatedAt)(Array.from(byId.values()));
+    ref.current = arr;
+    (isGoals ? setGoals : setFocusLog)(arr);
+  }, []);
+
+  // On a subcollection's first SERVER snapshot: drop pre-gate edits that a
+  // newer server copy superseded, keep the rest pending, clear the bases.
+  const settlePreGate = useCallback((kind, pending, serverByKey) => {
+    const bases = preGateBasesRef.current[kind];
+    if (bases.size === 0) return;
+    const { drop } = resolvePreGateEdits(bases, serverByKey);
+    for (const k of drop) pending.delete(k);
+    bases.clear();
+    saveJournal();
+    if (drop.length) {
+      captureError(new Error("pre-gate edit superseded by newer server data"), {
+        scope: "pregate-conflict", collection: kind, count: drop.length,
+      });
+    }
+  }, [saveJournal]);
 
   // Build a write payload containing ONLY the fields with unflushed local
   // edits. setDoc(..., { merge: true }) writes exactly the keys present and
@@ -251,6 +332,9 @@ export function useUserData(userId) {
       clearTimeout(muhasabaTimerRef.current);
       muhasabaTimerRef.current = null;
     }
+    // Never write blind before the server answers — pre-gate edits are
+    // journaled and resolved against the first server snapshot instead.
+    if (!muhasabaLoadedRef.current) return;
     const days = pendingMuhasabaDaysRef.current;
     if (days.size === 0) return;
     const uid = userIdRef.current;
@@ -276,6 +360,7 @@ export function useUserData(userId) {
       clearTimeout(focusTimerRef.current);
       focusTimerRef.current = null;
     }
+    if (!focusLoadedRef.current) return; // pre-gate: journaled, never written blind
     const ids = pendingFocusIdsRef.current;
     if (ids.size === 0) return;
     const uid = userIdRef.current;
@@ -299,6 +384,7 @@ export function useUserData(userId) {
       clearTimeout(goalsTimerRef.current);
       goalsTimerRef.current = null;
     }
+    if (!goalsLoadedRef.current) return; // pre-gate: journaled, never written blind
     const ids = pendingGoalIdsRef.current;
     if (ids.size === 0) return;
     const uid = userIdRef.current;
@@ -506,6 +592,7 @@ export function useUserData(userId) {
   // "delete a whole day" action).
   useEffect(() => {
     if (!userId) return;
+    restoreJournal("muhasaba", userId);
     const col = collection(db, "users", userId, "muhasaba");
     // includeMetadataChanges required for the same reason as the main doc: the
     // fromCache:true→false transition of an unchanged collection is a
@@ -515,14 +602,24 @@ export function useUserData(userId) {
     const unsub = onSnapshot(col, { includeMetadataChanges: true }, (snap) => {
       const serverMap = {};
       snap.forEach((d) => { serverMap[d.id] = d.data(); });
+      // Open the write gate only once the server has responded (never on a
+      // cached snapshot) — same clobber guard as the main doc. At that moment,
+      // resolve edits made before it opened against the server's copy.
+      const opening = !muhasabaLoadedRef.current && gateOpenForCollection(snap.metadata.fromCache);
+      if (opening) {
+        settlePreGate("muhasaba", pendingMuhasabaDaysRef.current, new Map(Object.entries(serverMap)));
+      }
+      // Pending edits always overlay: they're newer than any cached snapshot,
+      // and the ones a newer server copy superseded were just dropped above.
       const merged = reconcileMuhasabaSnapshot(
-        latestMuhasabaRef.current, serverMap, pendingMuhasabaDaysRef.current, muhasabaLoadedRef.current
+        latestMuhasabaRef.current, serverMap, pendingMuhasabaDaysRef.current, true
       );
       latestMuhasabaRef.current = merged;
       setMuhasaba(merged);
-      // Open the write gate only once the server has responded (never on a
-      // cached snapshot) — same clobber guard as the main doc.
-      if (gateOpenForCollection(snap.metadata.fromCache)) muhasabaLoadedRef.current = true;
+      if (opening) {
+        muhasabaLoadedRef.current = true;
+        flushMuhasabaNow();
+      }
     }, (err) => {
       console.error("[firestore] muhasaba listen error:", err?.code, err?.message, err);
       setListenError({ scope: "muhasaba", code: err?.code, message: err?.message });
@@ -532,7 +629,7 @@ export function useUserData(userId) {
       flushMuhasabaNow(false); // persist the old user's pending days before detaching
       unsub();
     };
-  }, [userId, flushMuhasabaNow]);
+  }, [userId, flushMuhasabaNow, restoreJournal, settlePreGate]);
 
   // focusLog subcollection subscription. Rebuilds the newest-first array the
   // app consumes from users/{uid}/focusLog/{entryId} docs, sorted by createdAt.
@@ -542,6 +639,7 @@ export function useUserData(userId) {
   // clobber a just-added / just-deleted entry the SDK hasn't seen yet.
   useEffect(() => {
     if (!userId) return;
+    restoreJournal("focusLog", userId);
     const col = collection(db, "users", userId, "focusLog");
     // includeMetadataChanges required — see the main-doc listener. Without it
     // focusLoadedRef never opens for a returning user whose focusLog is
@@ -549,12 +647,19 @@ export function useUserData(userId) {
     const unsub = onSnapshot(col, { includeMetadataChanges: true }, (snap) => {
       const serverEntries = [];
       snap.forEach((d) => { serverEntries.push(d.data()); });
+      const opening = !focusLoadedRef.current && gateOpenForCollection(snap.metadata.fromCache);
+      if (opening) {
+        settlePreGate("focusLog", pendingFocusIdsRef.current, new Map(serverEntries.map((e) => [e.id, e])));
+      }
       const arr = reconcileFocusSnapshot(
-        latestFocusRef.current || [], serverEntries, pendingFocusIdsRef.current, focusLoadedRef.current
+        latestFocusRef.current || [], serverEntries, pendingFocusIdsRef.current, true
       );
       latestFocusRef.current = arr;
       setFocusLog(arr);
-      if (gateOpenForCollection(snap.metadata.fromCache)) focusLoadedRef.current = true;
+      if (opening) {
+        focusLoadedRef.current = true;
+        flushFocusNow();
+      }
     }, (err) => {
       console.error("[firestore] focusLog listen error:", err?.code, err?.message, err);
       setListenError({ scope: "focusLog", code: err?.code, message: err?.message });
@@ -564,7 +669,7 @@ export function useUserData(userId) {
       flushFocusNow(false); // persist the old user's pending entries before detaching
       unsub();
     };
-  }, [userId, flushFocusNow]);
+  }, [userId, flushFocusNow, restoreJournal, settlePreGate]);
 
   // goals subcollection subscription. Rebuilds the oldest-first array the app
   // consumes from users/{uid}/goals/{goalId} docs, sorted by createdAt. Same
@@ -573,6 +678,7 @@ export function useUserData(userId) {
   // -deleted goal the SDK hasn't round-tripped yet.
   useEffect(() => {
     if (!userId) return;
+    restoreJournal("goals", userId);
     const col = collection(db, "users", userId, "goals");
     // includeMetadataChanges required — see the main-doc listener. Without it
     // goalsLoadedRef never opens for a returning user whose goals are unchanged,
@@ -580,12 +686,19 @@ export function useUserData(userId) {
     const unsub = onSnapshot(col, { includeMetadataChanges: true }, (snap) => {
       const serverEntries = [];
       snap.forEach((d) => { serverEntries.push(d.data()); });
+      const opening = !goalsLoadedRef.current && gateOpenForCollection(snap.metadata.fromCache);
+      if (opening) {
+        settlePreGate("goals", pendingGoalIdsRef.current, new Map(serverEntries.map((e) => [e.id, e])));
+      }
       const arr = reconcileGoalsSnapshot(
-        latestGoalsRef.current || [], serverEntries, pendingGoalIdsRef.current, goalsLoadedRef.current
+        latestGoalsRef.current || [], serverEntries, pendingGoalIdsRef.current, true
       );
       latestGoalsRef.current = arr;
       setGoals(arr);
-      if (gateOpenForCollection(snap.metadata.fromCache)) goalsLoadedRef.current = true;
+      if (opening) {
+        goalsLoadedRef.current = true;
+        flushGoalsNow();
+      }
     }, (err) => {
       console.error("[firestore] goals listen error:", err?.code, err?.message, err);
       setListenError({ scope: "goals", code: err?.code, message: err?.message });
@@ -595,7 +708,7 @@ export function useUserData(userId) {
       flushGoalsNow(false); // persist the old user's pending goals before detaching
       unsub();
     };
-  }, [userId, flushGoalsNow]);
+  }, [userId, flushGoalsNow, restoreJournal, settlePreGate]);
 
   // Unload listeners — three signals, single handler. Mounted once.
   useEffect(() => {
@@ -650,8 +763,9 @@ export function useUserData(userId) {
   const updateGoals = useCallback((updaterOrValue) => {
     const prev = latestGoalsRef.current || [];
     const next = typeof updaterOrValue === "function" ? updaterOrValue(prev) : updaterOrValue;
+    const changed = diffFocusIds(prev, next);
     const ids = pendingGoalIdsRef.current;
-    for (const id of diffFocusIds(prev, next)) ids.add(id);
+    for (const id of changed) ids.add(id);
     latestGoalsRef.current = next;
     setGoals(next);
     if (goalsLoadedRef.current) {
@@ -660,8 +774,12 @@ export function useUserData(userId) {
         goalsTimerRef.current = null;
         flushGoalsNow();
       }, WRITE_DEBOUNCE_MS);
+    } else if (changed.length) {
+      const prevById = new Map(prev.map((e) => [e.id, e]));
+      notePreGateBases(preGateBasesRef.current.goals, changed, (k) => prevById.get(k));
+      saveJournal();
     }
-  }, [flushGoalsNow]);
+  }, [flushGoalsNow, saveJournal]);
 
   // Fire a delta descriptor as an IMMEDIATE, UNGATED write. arrayUnion/
   // arrayRemove/increment are idempotent + merge-safe, so — unlike the
@@ -696,8 +814,9 @@ export function useUserData(userId) {
   const updateFocusLog = useCallback((updaterOrValue) => {
     const prev = latestFocusRef.current || [];
     const next = typeof updaterOrValue === "function" ? updaterOrValue(prev) : updaterOrValue;
+    const changed = diffFocusIds(prev, next);
     const ids = pendingFocusIdsRef.current;
-    for (const id of diffFocusIds(prev, next)) ids.add(id);
+    for (const id of changed) ids.add(id);
     latestFocusRef.current = next;
     setFocusLog(next);
     if (focusLoadedRef.current) {
@@ -706,8 +825,12 @@ export function useUserData(userId) {
         focusTimerRef.current = null;
         flushFocusNow();
       }, WRITE_DEBOUNCE_MS);
+    } else if (changed.length) {
+      const prevById = new Map(prev.map((e) => [e.id, e]));
+      notePreGateBases(preGateBasesRef.current.focusLog, changed, (k) => prevById.get(k));
+      saveJournal();
     }
-  }, [flushFocusNow]);
+  }, [flushFocusNow, saveJournal]);
 
   // settings: immediate nested-map merge delta (ungated, not dirty-tracked).
   // Each edit touches only the changed sub-field, so it can't clobber sibling
@@ -731,8 +854,9 @@ export function useUserData(userId) {
   const updateMuhasaba = useCallback((updaterOrValue) => {
     const prev = latestMuhasabaRef.current || {};
     const next = typeof updaterOrValue === "function" ? updaterOrValue(prev) : updaterOrValue;
+    const changed = diffMuhasabaDays(prev, next);
     const days = pendingMuhasabaDaysRef.current;
-    for (const day of diffMuhasabaDays(prev, next)) days.add(day);
+    for (const day of changed) days.add(day);
     latestMuhasabaRef.current = next;
     setMuhasaba(next);
     if (muhasabaLoadedRef.current) {
@@ -741,8 +865,11 @@ export function useUserData(userId) {
         muhasabaTimerRef.current = null;
         flushMuhasabaNow();
       }, WRITE_DEBOUNCE_MS);
+    } else if (changed.length) {
+      notePreGateBases(preGateBasesRef.current.muhasaba, changed, (k) => prev[k]);
+      saveJournal();
     }
-  }, [flushMuhasabaNow]);
+  }, [flushMuhasabaNow, saveJournal]);
 
   const updateQaza = useCallback((updaterOrValue) => {
     const next = typeof updaterOrValue === "function"

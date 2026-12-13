@@ -27,6 +27,10 @@ export const goldA = (percent) => tintA("var(--gold)", percent);
 // the --noor token (deep teal in light mode). Use for secondary highlights.
 export const noorA = (percent) => tintA("var(--noor)", percent);
 export const goldLight = goldA(12);
+// Text on a SOLID prayer-colour fill (PRAYER_COLORS). Fixed, not theme-aware:
+// the swatches are the same mid-tones in both themes. Dark ink clears ≥4.3:1
+// on all five; white fails on four (1.9:1 on Dhuhr's gold).
+export const ON_PRAYER_COLOR = "#10160f";
 // Convenience for the two-stop gradient used as a soft gold wash. Kept
 // here so call sites stop hard-coding `rgba(201,168,76,...)` literals.
 export const goldWashGradient = (angle = "135deg") =>

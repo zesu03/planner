@@ -60,7 +60,8 @@ export default function ContinuityStrip({
   todayDua,
   onOpenYesterday,
   onOpenMirrorDay,
-  onOpenPrayer,
+  // Qaza is managed in the Mizan tab (not Prayer) — this opens Mizan.
+  onOpenQaza,
   onOpenMuhasaba,
 }) {
   const beats = [];
@@ -71,7 +72,7 @@ export default function ContinuityStrip({
     beats.push({ key: "mirror", icon: <Icon name="mirror" size={16} />, accent: "var(--gold)", eyebrow: "Last night's mirror set this", label: truncate(yMirrorTomorrow.text), onClick: () => onOpenMirrorDay?.(yMirrorTomorrow.day) });
   }
   if (qazaOwedTotal > 0) {
-    beats.push({ key: "qaza", icon: <Icon name="repeat" size={16} />, accent: "#c79338", eyebrow: "Qaza ledger", label: `${qazaOwedTotal} prayer${qazaOwedTotal === 1 ? "" : "s"} owed — a small payback honours them`, onClick: onOpenPrayer });
+    beats.push({ key: "qaza", icon: <Icon name="repeat" size={16} />, accent: "#c79338", eyebrow: "Qaza ledger", label: `${qazaOwedTotal} prayer${qazaOwedTotal === 1 ? "" : "s"} owed — a small payback honours them`, onClick: onOpenQaza });
   }
   if (todayDua && todayDua.trim()) {
     beats.push({ key: "tdua", icon: <Icon name="mail" size={16} />, accent: "#5fa8aa", eyebrow: "For tomorrow", label: truncate(todayDua), onClick: onOpenMuhasaba });

@@ -20,6 +20,9 @@ export const PRIORITIES = ["Low", "Medium", "High"];
 
 // ── prayer ──
 export const PRAYERS = ["Fajr", "Sunrise", "Dhuhr", "Asr", "Maghrib", "Isha"];
+// The five obligatory prayers — PRAYERS minus Sunrise (a time marker, never
+// logged). Use this for anything that counts or lists prayers to be prayed.
+export const FARD_PRAYERS = PRAYERS.filter((p) => p !== "Sunrise");
 // Voluntary (nafl) prayers tracked separately — they're not obligatory, so
 // they're excluded from qaza, "prayers today" counts, and Prayer Health.
 // Kept in prayerLog under the same shape so the streak/cell helpers reuse.

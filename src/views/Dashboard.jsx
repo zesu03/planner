@@ -47,6 +47,8 @@ export default function Dashboard({
   muhasabaStateValue,
   startTaskTimer,
   togglePrayer,
+  canMarkPrayer,
+  prayerDoneToday,
   pomRunning,
   pomSeconds,
   runningTaskText,
@@ -123,7 +125,10 @@ export default function Dashboard({
       <NowCard
         dayPhase={dayPhase}
         prayerTimesSet={!!prayerTimes}
+        prayerTimes={prayerTimes}
         nextPrayer={nextPrayer}
+        canMarkPrayer={canMarkPrayer}
+        prayerDoneToday={prayerDoneToday}
         prayerCity={prayerCity}
         prayersTodaySummary={prayersTodaySummary}
         focusTodaySummary={focusTodaySummary}
@@ -297,7 +302,7 @@ export default function Dashboard({
               todayDua={todayDua}
               onOpenYesterday={() => { setMuhasabaDay(yDua?.day || todayStr()); setView("muhasaba"); }}
               onOpenMirrorDay={(day) => { setMuhasabaDay(day); setView("muhasaba"); }}
-              onOpenPrayer={() => setView("prayer")}
+              onOpenQaza={() => setView("stats")}
               onOpenMuhasaba={() => { setMuhasabaDay(todayStr()); setView("muhasaba"); }}
             />
             {/* This-week prayer-rate ring — a glanceable spiritual signal that

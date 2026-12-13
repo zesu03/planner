@@ -74,3 +74,39 @@ export function durationInputValue(mins) {
   if (mins > 60) return `${Math.floor(mins / 60)}h${mins % 60}`;
   return String(mins);
 }
+
+// ── In-flight session persistence ──────────────────────────────────────────
+// The timer otherwise lives only in memory, so a reload (including the
+// auto-reload when a new deploy's service worker takes over) would silently
+// drop a running session. The hook mirrors the active session here and
+// restores it on load; App.jsx reads it to defer that auto-reload.
+export const FOCUS_SESSION_KEY = "aakhirah_focus_v1";
+const SESSION_MAX_AGE_MS = 7 * 86400000;
+
+// Validate a stored session. Returns null for anything malformed, stale, or
+// not actually in progress (neither running nor holding banked time).
+export function parseFocusSession(raw, now = Date.now()) {
+  let s;
+  try { s = typeof raw === "string" ? JSON.parse(raw) : raw; } catch { return null; }
+  if (!s || typeof s !== "object") return null;
+  const num = (x) => typeof x === "number" && Number.isFinite(x);
+  if (!num(s.targetSec) || s.targetSec <= 0) return null;
+  if (!num(s.accumulatedSec) || s.accumulatedSec < 0) return null;
+  if (s.startedAt != null && !num(s.startedAt)) return null;
+  if (!num(s.savedAt) || now - s.savedAt > SESSION_MAX_AGE_MS) return null;
+  const running = !!s.running && s.startedAt != null;
+  if (!running && s.accumulatedSec <= 0) return null;
+  return {
+    taskId: s.taskId ?? null,
+    goalId: s.goalId ?? null,
+    targetMins: num(s.targetMins) ? s.targetMins : Math.round(s.targetSec / 60),
+    targetSec: s.targetSec,
+    accumulatedSec: s.accumulatedSec,
+    startedAt: running ? s.startedAt : null,
+    running,
+  };
+}
+
+export function readFocusSession() {
+  try { return parseFocusSession(localStorage.getItem(FOCUS_SESSION_KEY)); } catch { return null; }
+}

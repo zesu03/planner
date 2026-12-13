@@ -19,8 +19,9 @@
 //   users/{uid}.notifications = {
 //     prayer: { enabled, perPrayer: { Fajr, Dhuhr, Asr, Maghrib, Isha } },
 //     fcmTokens: ["token", ...],
-//     timezone: "Asia/Kolkata",
-//     prayerTimes: { date: "YYYY-MM-DD", times: { Fajr: "05:23", ... } },
+//     timezone: "Asia/Kolkata",            // device zone — fallback only
+//     prayerTimes: { date: "YYYY-MM-DD", tz: "Asia/Kolkata", times: { Fajr: "05:23", ... } },
+//                  // date + tz are the PRAYER LOCATION's day and zone
 //     lastSentAt: { "2026-05-27_Fajr": ISO_STRING, ... }
 //   }
 //
@@ -53,7 +54,8 @@ import { toAladhanDate, resolveLocation, aladhanUrl, extractTimes, prayerDisplay
 initServerMonitoring();
 
 // Fetch today's five fard times for a resolved location from Aladhan. Returns
-// a bare-HH:MM map or null on any failure (network, bad response, no location).
+// { times (bare-HH:MM map), tz (the location's IANA zone) } or null on any
+// failure (network, bad response, no location).
 async function fetchAladhanTimes(location, ymdDate, methodSchool) {
   const url = aladhanUrl(location, toAladhanDate(ymdDate), methodSchool);
   if (!url) return null;
@@ -62,21 +64,21 @@ async function fetchAladhanTimes(location, ymdDate, methodSchool) {
     if (!res.ok) return null;
     const data = await res.json();
     if (data.code !== 200 || !data.data?.timings) return null;
-    return extractTimes(data.data.timings);
+    return { times: extractTimes(data.data.timings), tz: data.data.meta?.timezone || null };
   } catch {
     return null;
   }
 }
 
-// Resolve today's prayer times for a user. Prefers times already on the doc for
-// today (client mirror OR a prior server fetch); otherwise fetches from Aladhan
-// using the stored location and caches them back onto the doc so later ticks
-// today skip the call. `cache` memoises the fetch across users at the same
-// location within one invocation. This is what makes reminders self-healing —
-// they no longer require the user to have opened the app today.
+// Resolve today's prayer times for a user as { times, tz }. Prefers times
+// already on the doc for today (client mirror OR a prior server fetch);
+// otherwise fetches from Aladhan using the stored location and caches them back
+// onto the doc so later ticks today skip the call. `cache` memoises the fetch
+// across users at the same location within one invocation. This is what makes
+// reminders self-healing — they don't require the app to have been opened today.
 async function getTimesForUser(data, local, cache, ref) {
   const pt = data.notifications?.prayerTimes;
-  if (pt && pt.date === local.date && pt.times) return pt.times;
+  if (pt && pt.date === local.date && pt.times) return { times: pt.times, tz: pt.tz || null };
 
   const loc = resolveLocation(data.settings);
   if (loc.kind === "none") return null;
@@ -86,15 +88,15 @@ async function getTimesForUser(data, local, cache, ref) {
   const methodSchool = methodSchoolParam(data.settings?.prayerMethod, data.settings?.prayerSchool);
   const memoKey = `${loc.key}|${methodSchool}|${local.date}`;
   if (!cache.has(memoKey)) cache.set(memoKey, fetchAladhanTimes(loc, local.date, methodSchool));
-  const times = await cache.get(memoKey);
-  if (!times) return null;
+  const fetched = await cache.get(memoKey);
+  if (!fetched) return null;
 
   // Persist so subsequent ticks today reuse it. Dotted path leaves the other
   // notifications.* keys (tokens, lastSentAt) untouched. Best-effort.
   try {
-    await ref.update({ "notifications.prayerTimes": { date: local.date, times } });
+    await ref.update({ "notifications.prayerTimes": { date: local.date, tz: fetched.tz, times: fetched.times } });
   } catch { /* a failed cache-back just means the next tick re-fetches */ }
-  return times;
+  return fetched;
 }
 
 let _adminInited = false;
@@ -171,18 +173,32 @@ async function processUser(userDoc, now, messaging, db, cache) {
     const tokens = Array.isArray(n.fcmTokens) ? n.fcmTokens.filter(Boolean) : [];
     if (tokens.length === 0) return { dispatched: 0, deadTokens: 0 };
 
-    const timezone = n.timezone || "UTC";
-    const local = userLocal(now, timezone);
+    // Prayer times are wall-clock times AT THE PRAYER LOCATION, so match them
+    // on that location's clock. The device zone (n.timezone) is only a
+    // fallback for mirrors written before the location zone was recorded —
+    // after travel it differs from the saved city's, which fired reminders
+    // hours early or late.
+    const guessTz = n.prayerTimes?.tz || n.timezone || "UTC";
+    let local = userLocal(now, guessTz);
     if (!local) return { dispatched: 0, deadTokens: 0 };
-
-    const nowMin = toMinutes(local.time);
-    if (!Number.isFinite(nowMin)) return { dispatched: 0, deadTokens: 0 };
 
     // Today's times — from the doc if fresh, else server-fetched from Aladhan
     // via the stored location (and cached back). No location + no fresh times
     // → skip (can't compute); better a missed reminder than a wrong-time push.
-    const times = await getTimesForUser(data, local, cache, userDoc.ref);
-    if (!times) return { dispatched: 0, deadTokens: 0 };
+    const resolved = await getTimesForUser(data, local, cache, userDoc.ref);
+    if (!resolved) return { dispatched: 0, deadTokens: 0 };
+    if (resolved.tz && resolved.tz !== guessTz) {
+      // First fetch after the location's zone changed: re-read the clock there.
+      // If that's a different calendar day, these times are for the wrong day —
+      // skip; the next tick re-fetches for the right one (tz is now cached).
+      const relocal = userLocal(now, resolved.tz);
+      if (!relocal || relocal.date !== local.date) return { dispatched: 0, deadTokens: 0 };
+      local = relocal;
+    }
+    const times = resolved.times;
+
+    const nowMin = toMinutes(local.time);
+    if (!Number.isFinite(nowMin)) return { dispatched: 0, deadTokens: 0 };
 
     const perPrayer = n.prayer?.perPrayer || {};
 

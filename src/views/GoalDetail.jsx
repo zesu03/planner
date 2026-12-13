@@ -151,6 +151,7 @@ export default function GoalDetail({ selected, goBack }) {
     cancelTaskEdit,
     saveTaskEdit,
     startTaskTimer,
+    openFocus,
     // notes
     editingNotes,
     setEditingNotes,
@@ -269,7 +270,9 @@ export default function GoalDetail({ selected, goBack }) {
           }}
         />
         {/* header — progress ring · title + pills · unified action cluster */}
-        <div style={{ position: "relative", display: "flex", gap: 16, marginBottom: 4, alignItems: "flex-start" }}>
+        {/* flexWrap + the title's 180px basis: on a phone the action cluster
+            drops to its own row instead of squeezing the title to a sliver. */}
+        <div style={{ position: "relative", display: "flex", flexWrap: "wrap", gap: 16, rowGap: 10, marginBottom: 4, alignItems: "flex-start" }}>
           <div style={{ position: "relative", flex: "none", width: 66, height: 66 }}>
             <svg width="66" height="66" viewBox="0 0 66 66" aria-hidden="true">
               <circle cx="33" cy="33" r="26" fill="none" stroke="var(--bg-secondary)" strokeWidth="7" />
@@ -284,11 +287,12 @@ export default function GoalDetail({ selected, goBack }) {
               )}
             </div>
           </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ flex: "1 1 180px", minWidth: 0 }}>
             <h3 className="serif" style={{
               margin: "0 0 8px",
               fontSize: 20,
               fontWeight: 600,
+              overflowWrap: "anywhere",
               textDecoration: done ? "line-through" : "none",
               textDecorationColor: done ? "var(--text-muted)" : "transparent",
             }}>
@@ -325,7 +329,7 @@ export default function GoalDetail({ selected, goBack }) {
             </div>
           </div>
           {!editingGoal && (
-            <div style={{ display: "flex", gap: 8, alignItems: "center", flex: "none", position: "relative" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flex: "none", position: "relative", marginLeft: "auto" }}>
               <button onClick={() => toggleGoalCompleted(selected.id)}
                 style={{
                   fontSize: 14,
@@ -729,7 +733,14 @@ export default function GoalDetail({ selected, goBack }) {
                             }}>
                             ⋮⋮
                           </button>
-                          <div style={{ cursor: isRecurring(t) && !isScheduledOn(t) ? "not-allowed" : "pointer" }}
+                          {/* A <label> wrapper makes the whole 40px square toggle the
+                              17px box (thumb-sized target); the negative margins keep
+                              the row's layout identical and stay inside the 12px gap. */}
+                          <label style={{
+                              display: "flex", alignItems: "center", justifyContent: "center",
+                              width: 40, height: 40, margin: "-11px -6px", flexShrink: 0,
+                              cursor: isRecurring(t) && !isScheduledOn(t) ? "not-allowed" : "pointer",
+                            }}
                             title={isRecurring(t) && !isScheduledOn(t) ? "Not scheduled today" : undefined}>
                             <input type="checkbox"
                               checked={isDoneOn(t)}
@@ -741,8 +752,9 @@ export default function GoalDetail({ selected, goBack }) {
                                 cursor: isRecurring(t) && !isScheduledOn(t) ? "not-allowed" : "pointer",
                                 accentColor: "var(--gold)",
                                 opacity: isRecurring(t) && !isScheduledOn(t) ? 0.4 : 1,
+                                margin: 0,
                               }} />
-                          </div>
+                          </label>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             {isEditing ? (
                               <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
@@ -872,7 +884,7 @@ export default function GoalDetail({ selected, goBack }) {
                               </>
                             ) : (
                               <>
-                                <button onClick={(e) => { e.stopPropagation(); startTaskTimer(selected.id, t.id); }}
+                                <button onClick={(e) => { e.stopPropagation(); if (isActive) openFocus(); else startTaskTimer(selected.id, t.id); }}
                                   style={{ fontSize: 13 }}
                                   aria-label={isActive ? `Open focus timer for ${t.text}` : `Start focus on ${t.text}`}>
                                   {isActive ? "Focus" : "Start"}

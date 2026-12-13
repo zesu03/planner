@@ -371,7 +371,29 @@ describe("payQaza / undoQaza — exact inverses, no counter drift", () => {
     const round = undoQaza(payQaza(q, "Fajr", todayStr()), "Fajr", todayStr());
     expect(round.owed.Fajr).toBe(4);
     expect(round.paidTotal.Fajr).toBe(2);
-    expect(round.paidLog[todayStr()]).toBeUndefined();
+    expect(paidOnDay(round)).toBe(0);
+  });
+
+  // The ledger is persisted with setDoc({merge:true}), which deep-merges maps:
+  // keys absent from the write survive on the server. Emulate that here.
+  const firestoreMerge = (server, write) => {
+    const out = { ...server };
+    for (const [k, v] of Object.entries(write)) {
+      const isMap = (x) => x && typeof x === "object" && !Array.isArray(x);
+      out[k] = isMap(v) && isMap(server[k]) ? firestoreMerge(server[k], v) : v;
+    }
+    return out;
+  };
+
+  it("undo survives a merge-write round trip (no resurrected makeup)", () => {
+    const older = { "2026-01-01": { Asr: 1 } };
+    const q = mk({ owed: { ...ZERO, Fajr: 10 }, paidLog: older, paidTotal: { ...ZERO, Asr: 1 } });
+    const paid = payQaza(q, "Fajr", todayStr());
+    const undone = undoQaza(paid, "Fajr", todayStr());
+    const server = firestoreMerge(paid, undone); // server held `paid`, client writes `undone`
+    expect(paidOnDay(server)).toBe(0);
+    expect(undoQaza(server, "Fajr", todayStr())).toBe(server); // no second undo → no phantom debt
+    expect(server.owed.Fajr).toBe(10);
   });
 });
 

@@ -1,6 +1,6 @@
 import { useState, useRef, useLayoutEffect } from "react";
 import {
-  PRAYERS,
+  FARD_PRAYERS,
   VOLUNTARY_PRAYERS,
 } from "../lib/constants";
 import { Icon } from "../components/icons";
@@ -92,7 +92,7 @@ export default function Muhasaba({
   };
 
   // auto-fills for the selected day
-  const dayPrayersDone = PRAYERS.filter((p) => (prayerLog[p] || []).includes(day));
+  const dayPrayersDone = FARD_PRAYERS.filter((p) => (prayerLog[p] || []).includes(day));
   const dayVoluntaryDone = VOLUNTARY_PRAYERS.filter((p) => (prayerLog[p] || []).includes(day));
   const dayFocusMins = focusLog.filter((l) => l.day === day).reduce((s, l) => s + (l.mins || 0), 0);
   const streak = muhasabaStreak(muhasaba);
@@ -187,7 +187,7 @@ export default function Muhasaba({
         </div>
         <div className="muhasaba-band-sep" />
         <div className="muhasaba-band-stats">
-          <div className="mb-stat"><span className="k">Prayers</span><span className="v" style={{ color: "#3faa7e" }}>{dayPrayersDone.length} / {PRAYERS.length}</span></div>
+          <div className="mb-stat"><span className="k">Prayers</span><span className="v" style={{ color: "#3faa7e" }}>{dayPrayersDone.length} / {FARD_PRAYERS.length}</span></div>
           <div className="mb-stat"><span className="k">Focus</span><span className="v" style={{ color: "#8378d0" }}>{fmtMins(dayFocusMins)}</span></div>
           <div className="mb-stat">
             <span className="k">Reckoning</span>

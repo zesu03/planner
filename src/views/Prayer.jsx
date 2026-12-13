@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { PRAYERS, PRAYER_COLORS, VOLUNTARY_PRAYERS } from "../lib/constants";
 import { PrayerIcon, Icon } from "../components/icons";
-import { localDateStr } from "../lib/dates";
-import { currentPrayerWindow, prayerDisplayName } from "../lib/prayer";
+import { localDateStr, addDaysToStr } from "../lib/dates";
+import { currentPrayerWindow, prayerDisplayName, prayerWindowRemaining, fmtMinsLeft, WINDOW_ENDING_SOON_MINS } from "../lib/prayer";
 import { CALC_METHODS, ASR_SCHOOLS } from "../lib/prayerConfig";
 import { rewardPrayerMark } from "../lib/feedback";
 import { toMinutes } from "../lib/jamaah";
@@ -12,7 +12,7 @@ import {
   isNotificationsSupported,
   requestPermissionAndToken,
 } from "../lib/notifications";
-import { S } from "../lib/styles";
+import { S, ON_PRAYER_COLOR } from "../lib/styles";
 
 // Arabic name + time-of-day descriptor per prayer, for the row subtitles.
 const PRAYER_META = {
@@ -34,6 +34,11 @@ export default function Prayer({
   prayerLog,
   prayerLoading,
   prayerRestoring,
+  // Restoring the saved location failed with no cached times to fall back on
+  // (e.g. first open of the day while offline). Offer a retry; logging stays
+  // available through the 7-day tracker.
+  restoreFailed,
+  retryRestore,
   prayerError,
   editingCity,
   setEditingCity,
@@ -58,17 +63,26 @@ export default function Prayer({
   notifications,
   updateNotifications,
 }) {
+  // Re-render every 30s so the window countdown and the "now" badge stay live
+  // while the tab sits open.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 30000);
+    return () => clearInterval(id);
+  }, []);
+
   // The currently-active prayer window. Null between windows (e.g. between
   // Sunrise and Dhuhr), so the "now" badge doesn't cling to Fajr after its
   // window has closed.
-  const currentPrayerName = currentPrayerWindow(prayerTimes);
+  const currentPrayerName = currentPrayerWindow(prayerTimes, now);
 
   // "Change city" mode is lifted to Planner (so the page-header location line
   // can toggle it) and passed in as editingCity/setEditingCity. Show the city
   // form when there are no times yet, or the user chose to change location —
   // but NOT while the saved location is still being restored on load (that
   // flashes the empty form at a returning user; show the placeholder instead).
-  const showCityForm = (!prayerTimes && !prayerRestoring) || editingCity;
+  const showRestoreFailed = !!restoreFailed && !prayerTimes && !prayerRestoring && !editingCity;
+  const showCityForm = (!prayerTimes && !prayerRestoring && !showRestoreFailed) || editingCity;
   const showRestoring = prayerRestoring && !prayerTimes && !editingCity;
 
   // Reward the moment a prayer is *newly* marked (not on unmark): a soft
@@ -103,6 +117,25 @@ export default function Prayer({
             <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>Fetching today&apos;s prayer times.</div>
           </div>
         </div>
+      )}
+      {showRestoreFailed && (
+        <>
+          <div role="alert" style={{ ...S.card, marginBottom: 16, display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", borderColor: "var(--color-border-warning)" }}>
+            <div style={{ flex: "1 1 220px", minWidth: 0 }}>
+              <div style={{ fontSize: 15, fontWeight: 500 }}>Couldn&apos;t load today&apos;s prayer times</div>
+              <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                Check your connection. You can still log prayers in the tracker below.
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              {/* Retrying flips prayerRestoring, which swaps this card for the
+                  "Restoring…" spinner above until it resolves. */}
+              <button onClick={retryRestore} className="btn-primary" style={{ padding: "8px 16px" }}>Retry</button>
+              <button onClick={() => setEditingCity(true)} style={{ fontSize: 14 }}>Change location</button>
+            </div>
+          </div>
+          <SevenDayTracker prayerLog={prayerLog} togglePrayerLogOnDay={togglePrayerLogOnDay} canMarkPrayerOnDay={canMarkPrayerOnDay} />
+        </>
       )}
       {showCityForm && (
         <div style={{ ...S.card, marginBottom: 16 }}>
@@ -160,6 +193,8 @@ export default function Prayer({
               const due = !!nextPrayer.due;
               const accent = PRAYER_COLORS[nextPrayer.name] || "#e0c06a";
               const eyebrow = due ? "Due now · not prayed" : nextPrayer.tomorrow ? "Tomorrow's first prayer" : "Next prayer";
+              const left = due ? prayerWindowRemaining(prayerTimes, nextPrayer.name, now) : null;
+              const ending = left != null && left <= WINDOW_ENDING_SOON_MINS;
               return (
                 <div className="day-arc-next">
                   <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: "0.13em", textTransform: "uppercase", color: accent }}>{eyebrow}</div>
@@ -168,9 +203,15 @@ export default function Prayer({
                     <span className="arabic" style={{ fontSize: 22, color: accent, marginLeft: 8, fontWeight: 400 }}>{PRAYER_META[nextPrayer.name]?.ar}</span>
                   </div>
                   <div style={{ fontSize: 15, color: "#c7c3b0", marginTop: 2, fontVariantNumeric: "tabular-nums" }}>{nextPrayer.time}</div>
+                  {left != null && (
+                    // Fixed light colours: this card is always dark.
+                    <div style={{ fontSize: 13, marginTop: 6, fontWeight: ending ? 600 : 400, color: ending ? "#f0b45e" : "#a8a289" }}>
+                      {ending ? "Ending soon · " : ""}window ends in {fmtMinsLeft(left)}
+                    </div>
+                  )}
                   {due && (
                     <button onClick={() => markPrayer(nextPrayer.name)} className="pop-in"
-                      style={{ marginTop: 14, border: "none", borderRadius: 99, padding: "10px 26px", fontSize: 14, fontWeight: 600, color: "#fff", background: accent, cursor: "pointer" }}>
+                      style={{ marginTop: 14, border: "none", borderRadius: 99, padding: "10px 26px", fontSize: 14, fontWeight: 600, color: ON_PRAYER_COLOR, background: accent, cursor: "pointer" }}>
                       Mark prayed
                     </button>
                   )}
@@ -211,6 +252,85 @@ export default function Prayer({
               );
             })}
           </div>
+
+          {/* Voluntary night prayer (Tahajjud). Nafl — never enters qaza and
+              never counts towards Prayer Health. Shows the start of the last
+              third of the night when available, plus a streak and a 7-day
+              strip. Tap tonight's cell to log it. */}
+          {VOLUNTARY_PRAYERS.map((vp) => {
+            const color = PRAYER_COLORS[vp];
+            const streak = prayerStreak(vp);
+            const done = prayerDoneToday(vp);
+            const lastThird = prayerTimes?.Lastthird;
+            const days = Array.from({ length: 7 }).map((_, i) => {
+              const d = new Date();
+              d.setDate(d.getDate() - 6 + i);
+              return localDateStr(d);
+            });
+            const todayKey = localDateStr();
+            return (
+              <div key={vp} style={{ ...S.card, marginBottom: 14, position: "relative", overflow: "hidden" }}>
+                <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: color, opacity: done ? 1 : 0.55 }} />
+                <div style={{ display: "flex", alignItems: "center", marginBottom: 10, gap: 10, paddingLeft: 8 }}>
+                  <span style={{
+                    fontSize: 18, width: 32, height: 32, borderRadius: 10,
+                    background: color + "22", display: "flex",
+                    alignItems: "center", justifyContent: "center", flexShrink: 0,
+                  }}><PrayerIcon name={vp} size={18} /></span>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 15, fontWeight: 500, color }}>Voluntary · {vp}</div>
+                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
+                      {lastThird ? `Best after ${lastThird} (last third of the night)` : "Pray in the last third of the night"}
+                      {streak > 0 && (<> · <Icon name="flame" size={12} style={{ verticalAlign: "-2px", color: "var(--gold)" }} /> {streak} day streak</>)}
+                    </div>
+                  </div>
+                </div>
+                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 8, paddingLeft: 8 }}>
+                  Tap tonight&apos;s cell to log it.
+                </div>
+                <div style={{ display: "flex", gap: 4, paddingLeft: 8 }}>
+                  {days.map((d) => {
+                    const dDone = (prayerLog[vp] || []).includes(d);
+                    const isToday = d === todayKey;
+                    // Can't log a night prayer before its window opens (tonight's
+                    // Tahajjud is gated on Isha). Disable rather than silently
+                    // no-op inside togglePrayerLogOnDay.
+                    const markable = dDone || !canMarkPrayerOnDay || canMarkPrayerOnDay(vp, d);
+                    const title = !markable
+                      ? `${vp} hasn't started yet on ${d}`
+                      : dDone
+                        ? `${vp} prayed on ${d} — tap to unmark`
+                        : `Mark ${vp} as prayed on ${d}`;
+                    return (
+                      <button key={d}
+                        onClick={() => markable && togglePrayerLogOnDay && togglePrayerLogOnDay(vp, d)}
+                        aria-disabled={!markable || undefined}
+                        aria-label={title}
+                        title={title}
+                        style={{
+                          flex: 1,
+                          height: 22,
+                          padding: 0,
+                          borderRadius: 4,
+                          background: dDone ? color : "var(--color-background-secondary)",
+                          border: `0.5px solid ${dDone ? color : isToday ? "var(--color-border-secondary)" : "var(--color-border-tertiary)"}`,
+                          color: dDone ? "#fff" : "var(--text-muted)",
+                          fontSize: 11,
+                          opacity: markable ? 1 : 0.4,
+                          cursor: markable ? "pointer" : "default",
+                        }}>
+                        {dDone ? "✓" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* 7-day tracker — retro-log a prayer you did but forgot to mark.
+              Toggling a settled day adjusts qaza (handled in Planner). */}
+          <SevenDayTracker prayerLog={prayerLog} togglePrayerLogOnDay={togglePrayerLogOnDay} canMarkPrayerOnDay={canMarkPrayerOnDay} />
 
           {/* Jamāʿah (congregation) times — optional. When set, they override
               the Aladhan start time as what the focus timer counts down to
@@ -337,177 +457,91 @@ export default function Prayer({
             </div>
           )}
 
-          {/* Voluntary night prayer (Tahajjud). Nafl — never enters qaza and
-              never counts towards Prayer Health. Shows the start of the last
-              third of the night when available, plus a streak and a 7-day
-              strip. Tap tonight's cell to log it. */}
-          {VOLUNTARY_PRAYERS.map((vp) => {
-            const color = PRAYER_COLORS[vp];
-            const streak = prayerStreak(vp);
-            const done = prayerDoneToday(vp);
-            const lastThird = prayerTimes?.Lastthird;
-            const days = Array.from({ length: 7 }).map((_, i) => {
-              const d = new Date();
-              d.setDate(d.getDate() - 6 + i);
-              return localDateStr(d);
-            });
-            const todayKey = localDateStr();
-            return (
-              <div key={vp} style={{ ...S.card, marginBottom: 14, position: "relative", overflow: "hidden" }}>
-                <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, background: color, opacity: done ? 1 : 0.55 }} />
-                <div style={{ display: "flex", alignItems: "center", marginBottom: 10, gap: 10, paddingLeft: 8 }}>
-                  <span style={{
-                    fontSize: 18, width: 32, height: 32, borderRadius: 10,
-                    background: color + "22", display: "flex",
-                    alignItems: "center", justifyContent: "center", flexShrink: 0,
-                  }}><PrayerIcon name={vp} size={18} /></span>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 15, fontWeight: 500, color }}>Voluntary · {vp}</div>
-                    <div style={{ fontSize: 12, color: "var(--text-muted)", marginTop: 2 }}>
-                      {lastThird ? `Best after ${lastThird} (last third of the night)` : "Pray in the last third of the night"}
-                      {streak > 0 && (<> · <Icon name="flame" size={12} style={{ verticalAlign: "-2px", color: "var(--gold)" }} /> {streak} day streak</>)}
-                    </div>
-                  </div>
-                </div>
-                <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 8, paddingLeft: 8 }}>
-                  Tap tonight&apos;s cell to log it.
-                </div>
-                <div style={{ display: "flex", gap: 4, paddingLeft: 8 }}>
-                  {days.map((d) => {
-                    const dDone = (prayerLog[vp] || []).includes(d);
-                    const isToday = d === todayKey;
-                    // Can't log a night prayer before its window opens (tonight's
-                    // Tahajjud is gated on Isha). Disable rather than silently
-                    // no-op inside togglePrayerLogOnDay.
-                    const markable = dDone || !canMarkPrayerOnDay || canMarkPrayerOnDay(vp, d);
-                    const title = !markable
-                      ? `${vp} hasn't started yet on ${d}`
-                      : dDone
-                        ? `${vp} prayed on ${d} — tap to unmark`
-                        : `Mark ${vp} as prayed on ${d}`;
-                    return (
-                      <button key={d}
-                        onClick={() => markable && togglePrayerLogOnDay && togglePrayerLogOnDay(vp, d)}
-                        aria-disabled={!markable || undefined}
-                        aria-label={title}
-                        title={title}
-                        style={{
-                          flex: 1,
-                          height: 22,
-                          padding: 0,
-                          borderRadius: 4,
-                          background: dDone ? color : "var(--color-background-secondary)",
-                          border: `0.5px solid ${dDone ? color : isToday ? "var(--color-border-secondary)" : "var(--color-border-tertiary)"}`,
-                          color: dDone ? "#fff" : "var(--text-muted)",
-                          fontSize: 11,
-                          opacity: markable ? 1 : 0.4,
-                          cursor: markable ? "pointer" : "default",
-                        }}>
-                        {dDone ? "✓" : ""}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-
-          {/* 7-day tracker — retro-log a prayer you did but forgot to mark.
-              Toggling a settled day adjusts qaza (handled in Planner). */}
-          <div style={{ ...S.card, marginBottom: 14 }}>
-            <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 4 }}>7-day tracker</div>
-            <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }}>
-              Tap any cell to mark / unmark — useful when you prayed but forgot to log it.
-            </div>
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, minWidth: 340 }}>
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: "left", color: "var(--text-secondary)", fontWeight: 400, paddingBottom: 8, paddingRight: 8 }}>Prayer</th>
-                    {Array.from({ length: 7 }).map((_, i) => {
-                      const d = new Date();
-                      d.setDate(d.getDate() - 6 + i);
-                      return (
-                        <th key={i} style={{ textAlign: "center", color: "var(--text-secondary)", fontWeight: 400, paddingBottom: 8, minWidth: 32 }}>
-                          {d.getDate()}
-                        </th>
-                      );
-                    })}
-                    <th style={{ textAlign: "center", color: "var(--text-secondary)", fontWeight: 400, paddingBottom: 8, paddingLeft: 8 }}>%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].map((p) => {
-                    const days = Array.from({ length: 7 }).map((_, i) => {
-                      const d = new Date();
-                      d.setDate(d.getDate() - 6 + i);
-                      return localDateStr(d);
-                    });
-                    const doneCount = days.filter((d) => (prayerLog[p] || []).includes(d)).length;
-                    return (
-                      <tr key={p}>
-                        <td style={{ paddingRight: 8, paddingBottom: 6, color: "var(--text-primary)", whiteSpace: "nowrap" }}>{p}</td>
-                        {days.map((d) => {
-                          const done = (prayerLog[p] || []).includes(d);
-                          const isToday = d === localDateStr();
-                          // Today's cell for a prayer whose window hasn't opened
-                          // is not yet markable — disable instead of no-op.
-                          const markable = done || !canMarkPrayerOnDay || canMarkPrayerOnDay(p, d);
-                          const title = !markable
-                            ? `${p} hasn't started yet on ${d}`
-                            : done
-                              ? `Marked ${p} on ${d} — tap to unmark`
-                              : `Mark ${p} as prayed on ${d}`;
-                          return (
-                            <td key={d} style={{ textAlign: "center", paddingBottom: 6 }}>
-                              <button
-                                onClick={() => markable && togglePrayerLogOnDay && togglePrayerLogOnDay(p, d)}
-                                aria-disabled={!markable || undefined}
-                                aria-label={title}
-                                title={title}
-                                style={{
-                                  width: 24,
-                                  height: 24,
-                                  padding: 0,
-                                  borderRadius: 4,
-                                  background: done ? "var(--gold)" : "var(--color-background-secondary)",
-                                  border: `0.5px solid ${done ? "var(--gold)" : isToday ? "var(--color-border-secondary)" : "var(--color-border-tertiary)"}`,
-                                  margin: "0 auto",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  justifyContent: "center",
-                                  fontSize: 12,
-                                  color: done ? "#fff" : "var(--text-muted)",
-                                  opacity: markable ? 1 : 0.4,
-                                  cursor: markable ? "pointer" : "default",
-                                }}>
-                                {done ? "✓" : ""}
-                              </button>
-                            </td>
-                          );
-                        })}
-                        <td style={{
-                          textAlign: "center",
-                          paddingLeft: 8,
-                          fontWeight: 500,
-                          color: doneCount === 7 ? "var(--gold)" : doneCount >= 4 ? "var(--color-text-success)" : "var(--text-secondary)",
-                        }}>
-                          {Math.round((doneCount / 7) * 100)}%
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
           <RemindersPanel
             notifications={notifications}
             updateNotifications={updateNotifications}
           />
         </div>
       )}
+    </div>
+  );
+}
+
+// 7-day fard grid for retro-logging. Needs no prayer times (past days are
+// always markable; canMarkPrayerOnDay doesn't block when timings are missing),
+// so it also renders when today's times couldn't be loaded — logging must
+// never depend on the Aladhan fetch. No fixed min-width: 7 cells + name + %
+// fit a 320px phone without a sideways scroll.
+function SevenDayTracker({ prayerLog, togglePrayerLogOnDay, canMarkPrayerOnDay }) {
+  const today = localDateStr();
+  const days = Array.from({ length: 7 }, (_, i) => addDaysToStr(today, i - 6));
+  const th = { textAlign: "center", color: "var(--text-secondary)", fontWeight: 400, paddingBottom: 8 };
+  return (
+    <div style={{ ...S.card, marginBottom: 14 }}>
+      <div style={{ fontSize: 15, fontWeight: 500, marginBottom: 4 }}>7-day tracker</div>
+      <div style={{ fontSize: 12, color: "var(--text-muted)", marginBottom: 12 }}>
+        Tap any cell to mark / unmark — useful when you prayed but forgot to log it.
+      </div>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        <thead>
+          <tr>
+            <th style={{ ...th, textAlign: "left", paddingRight: 6 }}>Prayer</th>
+            {days.map((d) => <th key={d} style={th}>{Number(d.slice(8))}</th>)}
+            <th style={{ ...th, paddingLeft: 6 }}>%</th>
+          </tr>
+        </thead>
+        <tbody>
+          {["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"].map((p) => {
+            const logged = prayerLog?.[p] || [];
+            const doneCount = days.filter((d) => logged.includes(d)).length;
+            return (
+              <tr key={p}>
+                <td style={{ paddingRight: 6, paddingBottom: 6, color: "var(--text-primary)", whiteSpace: "nowrap" }}>{p}</td>
+                {days.map((d) => {
+                  const done = logged.includes(d);
+                  const isToday = d === today;
+                  // Today's cell for a prayer whose window hasn't opened
+                  // is not yet markable — disable instead of no-op.
+                  const markable = done || !canMarkPrayerOnDay || canMarkPrayerOnDay(p, d);
+                  const title = !markable
+                    ? `${p} hasn't started yet on ${d}`
+                    : done
+                      ? `Marked ${p} on ${d} — tap to unmark`
+                      : `Mark ${p} as prayed on ${d}`;
+                  return (
+                    <td key={d} style={{ textAlign: "center", paddingBottom: 6 }}>
+                      <button
+                        onClick={() => markable && togglePrayerLogOnDay && togglePrayerLogOnDay(p, d)}
+                        aria-disabled={!markable || undefined}
+                        aria-label={title}
+                        title={title}
+                        style={{
+                          width: 26, height: 26, padding: 0, margin: "0 auto",
+                          borderRadius: 5,
+                          background: done ? "var(--gold)" : "var(--color-background-secondary)",
+                          border: `0.5px solid ${done ? "var(--gold)" : isToday ? "var(--color-border-secondary)" : "var(--color-border-tertiary)"}`,
+                          display: "flex", alignItems: "center", justifyContent: "center",
+                          fontSize: 12,
+                          color: done ? "var(--on-accent)" : "var(--text-muted)",
+                          opacity: markable ? 1 : 0.4,
+                          cursor: markable ? "pointer" : "default",
+                        }}>
+                        {done ? "✓" : ""}
+                      </button>
+                    </td>
+                  );
+                })}
+                <td style={{
+                  textAlign: "center", paddingLeft: 6, fontWeight: 500,
+                  color: doneCount === 7 ? "var(--gold)" : doneCount >= 4 ? "var(--color-text-success)" : "var(--text-secondary)",
+                }}>
+                  {Math.round((doneCount / 7) * 100)}%
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

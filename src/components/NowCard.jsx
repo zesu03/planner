@@ -14,8 +14,9 @@ import { useEffect, useState } from "react";
 import { PRAYER_COLORS } from "../lib/constants";
 import { PrayerIcon, Icon } from "./icons";
 import { localDateStr } from "../lib/dates";
-import { prayerDisplayName } from "../lib/prayer";
+import { prayerDisplayName, prayerWindowRemaining, fmtMinsLeft, WINDOW_ENDING_SOON_MINS } from "../lib/prayer";
 import { fmtTime } from "../lib/focus";
+import { rewardPrayerMark } from "../lib/feedback";
 import { goldA } from "../lib/styles";
 
 const OBLIGATORY = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
@@ -45,7 +46,13 @@ function fmtCountdown(mins) {
 export default function NowCard({
   dayPhase = "midday",
   prayerTimesSet,
+  prayerTimes,
   nextPrayer,
+  // Window gate + effective-day done check from usePrayerLog. `prayerDoneToday`
+  // resolves Isha to YESTERDAY between midnight and Fajr — the same day a tap
+  // writes to — so the dot reflects what the tap just did.
+  canMarkPrayer,
+  prayerDoneToday,
   prayerCity,
   prayersTodaySummary,
   focusTodaySummary,
@@ -76,7 +83,22 @@ export default function NowCard({
   const phase = PHASE[dayPhase] || PHASE.midday;
 
   const doneSet = new Set(prayersTodaySummary?.done || []);
+  const isDone = (p) => (prayerDoneToday ? prayerDoneToday(p) : doneSet.has(p));
   const nextName = nextPrayer && !nextPrayer.tomorrow ? nextPrayer.name : null;
+
+  // Mark/unmark straight from the hero (no detour to the Prayer tab), with the
+  // same quiet chime + haptic the Prayer tab gives a NEW mark.
+  const markPrayer = (p) => {
+    if (!onTogglePrayer) return;
+    const wasDone = isDone(p);
+    onTogglePrayer(p);
+    if (!wasDone) rewardPrayerMark();
+  };
+
+  // How long the due prayer stays on time — "ends in 42 min", warning-tinted
+  // once it's nearly gone.
+  const windowLeft = nextPrayer?.due ? prayerWindowRemaining(prayerTimes, nextPrayer.name, now) : null;
+  const windowEnding = windowLeft != null && windowLeft <= WINDOW_ENDING_SOON_MINS;
 
   const focusMins = focusTodaySummary?.mins || 0;
   const focusGoal = focusTodaySummary?.goal || 60;
@@ -108,6 +130,14 @@ export default function NowCard({
         onClick: onOpenFocus,
       };
     }
+    // A prayer whose window is open and unlogged outranks tasks and muhasaba —
+    // this is a prayer-first app. Marks it in place.
+    if (prayerTimesSet && nextPrayer?.due) {
+      return {
+        label: `Mark ${prayerDisplayName(nextPrayer.name, localDateStr())} prayed`,
+        onClick: () => markPrayer(nextPrayer.name),
+      };
+    }
     if (dayPhase === "evening" && muhasabaStateValue !== "filled") {
       return {
         label: muhasabaStateValue === "partial" ? "Continue tonight's muhasaba" : "Begin tonight's muhasaba",
@@ -118,7 +148,6 @@ export default function NowCard({
       return { label: `Start: ${firstTask.task.text}`, onClick: () => onStartTask?.(firstTask.goal.id, firstTask.task.id) };
     }
     if (!prayerTimesSet) return { label: "Set your prayer times", onClick: onOpenAddPrayer };
-    if (nextPrayer?.due) return { label: `Mark ${prayerDisplayName(nextPrayer.name, localDateStr())} prayed`, onClick: onOpenPrayer };
     if (muhasabaStateValue !== "filled") return { label: "Open tonight's muhasaba", onClick: onOpenMuhasaba };
     return { label: "Start a focus block", onClick: onOpenFocus };
   })();
@@ -171,6 +200,11 @@ export default function NowCard({
             <div className="serif" style={{ fontSize: 27, fontWeight: 600, color: "var(--text-primary)", lineHeight: 1.12, letterSpacing: "-0.3px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
               {prayerLabel || phase.title}
             </div>
+            {windowLeft != null && (
+              <div style={{ fontSize: 13, marginTop: 6, fontWeight: windowEnding ? 600 : 400, color: windowEnding ? "var(--color-text-warning)" : "var(--text-secondary)", display: "flex", alignItems: "center", gap: 6 }}>
+                <Icon name="clock" size={14} /> {windowEnding ? "Ending soon · " : ""}window ends in {fmtMinsLeft(windowLeft)}
+              </div>
+            )}
             {prayerCity && prayerTimesSet && (
               <div style={{ fontSize: 13, color: "var(--text-secondary)", marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
                 <Icon name="location" size={14} /> {prayerCity}
@@ -184,23 +218,27 @@ export default function NowCard({
           {prayerTimesSet && (
             <div style={{ display: "flex", justifyContent: "space-between", marginTop: 18, maxWidth: 420 }}>
               {OBLIGATORY.map((p) => {
-                const done = doneSet.has(p);
+                const done = isDone(p);
                 const isNext = p === nextName;
-                const tappable = !!onTogglePrayer;
+                // A prayer whose time hasn't come can't be logged — dim it and
+                // say so, rather than a tap that silently does nothing.
+                const upcoming = !done && canMarkPrayer ? !canMarkPrayer(p) : false;
+                const tappable = !!onTogglePrayer && !upcoming;
                 return (
                   <button
                     key={p}
                     type="button"
-                    onClick={tappable ? () => onTogglePrayer(p) : undefined}
+                    onClick={tappable ? () => markPrayer(p) : undefined}
                     disabled={!tappable}
                     aria-pressed={done}
-                    aria-label={`${p}${done ? " — prayed, tap to unlog" : " — tap to log as prayed"}`}
-                    title={`${p}${done ? " · prayed" : ""}`}
+                    aria-label={`${p}${done ? " — prayed, tap to unlog" : upcoming ? " — not started yet" : " — tap to log as prayed"}`}
+                    title={`${p}${done ? " · prayed" : upcoming ? ` · starts ${prayerTimes?.[p] || "later"}` : ""}`}
                     style={{
                       display: "flex", flexDirection: "column", alignItems: "center", gap: 8,
                       flex: 1, minWidth: 0, minHeight: 44, padding: "6px 2px",
                       background: "none", border: "none", borderRadius: "var(--border-radius-md)",
                       cursor: tappable ? "pointer" : "default",
+                      opacity: upcoming ? 0.45 : 1,
                       transition: "background 0.15s ease",
                     }}
                     onMouseEnter={(e) => { if (tappable) e.currentTarget.style.background = "var(--color-background-secondary)"; }}

@@ -48,6 +48,21 @@ export function prayerDisplayName(prayer, dayStr) {
 // The five obligatory prayers the reminder mirror tracks.
 const MIRROR_PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 
+// Aladhan's gregorian date ("DD-MM-YYYY") → our "YYYY-MM-DD". This is the
+// date the timings are FOR, in the location's own timezone. null if malformed.
+export function aladhanYmd(ddmmyyyy) {
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(ddmmyyyy || "");
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+// Stable identity for a prayer location, used to key the local timings cache.
+export function prayerLocKey(loc) {
+  if (!loc) return null;
+  if (loc.kind === "coords") return `c:${loc.lat},${loc.lng}`;
+  if (loc.kind === "city") return `t:${loc.city}|${loc.country}`.toLowerCase();
+  return null;
+}
+
 // Is the already-stored reminder mirror (`existing`) good enough that a client
 // should NOT overwrite it with its freshly-computed `times` for `today`?
 //
@@ -69,8 +84,11 @@ const MIRROR_PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
 // another instance is still on the old strict code.
 //
 // Pure + tolerant-by-value so it's unit-testable without React.
-export function prayerTimesMirrorFresh(existing, today, times, tolMin = 1) {
+export function prayerTimesMirrorFresh(existing, today, times, tolMin = 1, tz = undefined) {
   if (!existing || existing.date !== today || !existing.times) return false;
+  // The server matches reminders on the location's clock (`tz`); a mirror
+  // missing it (older client) or carrying a different zone must be rewritten.
+  if (tz !== undefined && existing.tz !== tz) return false;
   return MIRROR_PRAYERS.every((p) => {
     const a = parseHHMM(existing.times[p]);
     const b = parseHHMM(times?.[p]);
@@ -109,6 +127,37 @@ export function currentPrayerWindow(prayerTimes, now = new Date()) {
     if (nowMins >= w.start && nowMins < w.end) return w.name;
   }
   return null;
+}
+
+// Minutes left in `prayer`'s on-time window at `now`, or null when `now` is
+// not inside that window (or the timings are missing). Same windows as
+// currentPrayerWindow, except Isha runs on to the NEXT Fajr (approximated with
+// today's Fajr + 24h) rather than being capped at midnight.
+const WINDOW_END = { Fajr: "Sunrise", Dhuhr: "Asr", Asr: "Maghrib", Maghrib: "Isha", Isha: "Fajr" };
+export function prayerWindowRemaining(prayerTimes, prayer, now = new Date()) {
+  if (!prayerTimes || !WINDOW_END[prayer]) return null;
+  const start = parseHHMM(prayerTimes[prayer]);
+  const end = parseHHMM(prayerTimes[WINDOW_END[prayer]]);
+  if (start == null || end == null) return null;
+  const nowMins = now.getHours() * 60 + now.getMinutes();
+  if (prayer === "Isha") {
+    if (nowMins >= start) return end + 1440 - nowMins; // evening → tomorrow's Fajr
+    if (nowMins < end) return end - nowMins;           // after midnight → this morning's Fajr
+    return null;
+  }
+  return nowMins >= start && nowMins < end ? end - nowMins : null;
+}
+
+// Under this many minutes, a due prayer's "ends in …" reads as a warning.
+export const WINDOW_ENDING_SOON_MINS = 20;
+
+// "42 min" / "1h 5m" / "2h" — compact duration for window countdowns.
+export function fmtMinsLeft(mins) {
+  if (mins == null) return "";
+  if (mins < 60) return `${Math.max(0, mins)} min`;
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
 }
 
 // Which calendar day does a "Mark prayed" tap for `prayer` belong to?

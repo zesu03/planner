@@ -91,6 +91,7 @@ beforeEach(() => {
   h.goalsCbs.length = 0;
   h.snapshotOpts.length = 0;
   h.writes.length = 0;
+  localStorage.clear();
 });
 afterEach(() => cleanup());
 
@@ -322,6 +323,58 @@ describe("useUserData — goals subcollection", () => {
       (w) => key(w.segs) === "users/u1" && w.data && Array.isArray(w.data.goals) && w.data.goals.length === 0
     );
     expect(inlineClear).toBeTruthy();
+  });
+});
+
+describe("useUserData — edits made before the server answers (pre-gate)", () => {
+  const goal = (over = {}) => ({ id: "g1", createdAt: 1, title: "Read", tasks: [{ id: "t1", done: false }], ...over });
+  const goalWrites = () => h.writes.filter((w) => key(w.segs) === "users/u1/goals/g1");
+
+  it("keeps an edit made against cached data when the server copy is unchanged", async () => {
+    const { result } = renderHook(() => useUserData("u1"));
+    emitGoals([goal()], { fromCache: true });
+    act(() => result.current.updateGoals((gs) => gs.map((g) => ({ ...g, tasks: [{ id: "t1", done: true }] }))));
+    await flushDebounce();
+    expect(goalWrites()).toHaveLength(0); // never written blind
+    emitGoals([goal()]); // server answers — same as the cached base
+    expect(result.current.goals[0].tasks[0].done).toBe(true);
+    expect(goalWrites().at(-1).data.tasks[0].done).toBe(true);
+  });
+
+  it("lets the server win when another device changed the record meanwhile", async () => {
+    const { result } = renderHook(() => useUserData("u1"));
+    emitGoals([goal()], { fromCache: true });
+    act(() => result.current.updateGoals((gs) => gs.map((g) => ({ ...g, title: "Stale edit" }))));
+    const peer = goal({ tasks: [{ id: "t1", done: false }, { id: "t2", done: false }] });
+    emitGoals([peer]);
+    await flushDebounce();
+    expect(result.current.goals[0]).toEqual(peer);
+    expect(goalWrites()).toHaveLength(0); // the peer's task t2 is not clobbered
+  });
+
+  it("journals edits when the app closes before the server answers, and resolves them next load", async () => {
+    const first = renderHook(() => useUserData("u1"));
+    emitGoals([goal()], { fromCache: true });
+    act(() => first.result.current.updateGoals((gs) => gs.map((g) => ({ ...g, title: "Offline edit" }))));
+    act(() => { window.dispatchEvent(new Event("pagehide")); });
+    first.unmount();
+    expect(goalWrites()).toHaveLength(0);
+
+    h.goalsCbs.length = 0;
+    const second = renderHook(() => useUserData("u1"));
+    expect(second.result.current.goals[0].title).toBe("Offline edit"); // shown immediately
+    emitGoals([goal()]); // server still matches the base the edit was made from
+    expect(goalWrites().at(-1).data.title).toBe("Offline edit");
+    expect(localStorage.getItem("aakhirah_pregate_v1_u1")).toBeNull();
+  });
+
+  it("keeps a focus session logged before the server answered", () => {
+    const { result } = renderHook(() => useUserData("u1"));
+    emitFocus([], { fromCache: true });
+    act(() => result.current.updateFocusLog((arr) => [{ id: "f1", createdAt: 5, mins: 25 }, ...arr]));
+    emitFocus([]);
+    expect(result.current.focusLog.map((e) => e.id)).toEqual(["f1"]);
+    expect(h.writes.find((w) => key(w.segs) === "users/u1/focusLog/f1")).toBeTruthy();
   });
 });
 

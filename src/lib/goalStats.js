@@ -6,7 +6,7 @@
 // can pin the window deterministically. With the default the behaviour is
 // identical to the component's prior inline computation.
 
-import { todayStr, localDateStr } from "./dates";
+import { todayStr, addDaysToStr } from "./dates";
 
 // Per-task focus aggregates derived from focusLog — the SINGLE SOURCE OF
 // TRUTH for a task's logged minutes / session count. (Tasks no longer store
@@ -49,14 +49,8 @@ export function focusRhythm(focusLog, goalId, today = todayStr()) {
   if (log.length === 0) {
     return { last7Mins: 0, last30Mins: 0, lastActivityDay: null, series: [] };
   }
-  const cutoff7 = (() => {
-    const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 6);
-    return localDateStr(d);
-  })();
-  const cutoff30 = (() => {
-    const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 29);
-    return localDateStr(d);
-  })();
+  const cutoff7 = addDaysToStr(today, -6);
+  const cutoff30 = addDaysToStr(today, -29);
   let last7 = 0, last30 = 0, lastDay = null;
   for (const l of log) {
     const mins = l.mins || 0;
@@ -68,8 +62,7 @@ export function focusRhythm(focusLog, goalId, today = todayStr()) {
   const DAYS = 14;
   const series = [];
   for (let i = DAYS - 1; i >= 0; i--) {
-    const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - i);
-    const k = localDateStr(d);
+    const k = addDaysToStr(today, -i);
     const mins = log.filter((l) => l.day === k).reduce((s, l) => s + (l.mins || 0), 0);
     series.push({ day: k, mins });
   }
@@ -85,9 +78,7 @@ export function goalChecksWindow(muhasaba, goalId, today = todayStr()) {
   if (!muhasaba) return null;
   const days = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(`${today}T12:00:00Z`);
-    d.setUTCDate(d.getUTCDate() - i);
-    const k = localDateStr(d);
+    const k = addDaysToStr(today, -i);
     const verdict = muhasaba?.[k]?.goalChecks?.[goalId] || null;
     days.push({ day: k, verdict });
   }

@@ -339,11 +339,10 @@ export function undoQaza(qaza, prayer, today = todayStr()) {
   const paidTotal = { ...zeroCounts(), ...(qaza.paidTotal || {}) };
   paidTotal[prayer] = Math.max(0, paidTotal[prayer] - 1);
   const paidLog = { ...(qaza.paidLog || {}) };
-  const day = { ...(paidLog[today] || {}) };
-  day[prayer] -= 1;
-  if (day[prayer] <= 0) delete day[prayer];
-  if (Object.keys(day).length) paidLog[today] = day;
-  else delete paidLog[today];
+  // Keep the key at 0 rather than deleting it: the ledger is written with
+  // setDoc({merge:true}), which deep-merges maps, so a deleted key would
+  // survive on the server and resurrect the makeup on the next snapshot.
+  paidLog[today] = { ...(paidLog[today] || {}), [prayer]: paidToday - 1 };
   return { ...qaza, owed, paidTotal, paidLog };
 }
 

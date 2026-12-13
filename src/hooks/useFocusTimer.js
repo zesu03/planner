@@ -31,7 +31,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_DURATIONS } from "../lib/constants";
 import { newId } from "../lib/ids";
 import { localDateStr } from "../lib/dates";
-import { getFocusSeconds } from "../lib/focus";
+import { getFocusSeconds, FOCUS_SESSION_KEY, readFocusSession } from "../lib/focus";
 import { isRecurring } from "../lib/goals";
 import { taskLoggedMins } from "../lib/goalStats";
 import { getAudioCtx, playTimerSound } from "../lib/audio";
@@ -53,12 +53,19 @@ export function useFocusTimer({
   // startTaskTimer's identity every render.
   onBudgetSpent,
 }) {
+  // An in-flight session saved by a previous page load (reload, deploy
+  // auto-reload, OS killing the PWA). Read once; it seeds the state below.
+  const [restored] = useState(readFocusSession);
   const [pomDurations, setPomDurations] = useState(DEFAULT_DURATIONS);
-  const [pomSeconds, setPomSeconds] = useState(() => getFocusSeconds(null, DEFAULT_DURATIONS));
-  const [pomRunning, setPomRunningInternal] = useState(false);
-  const [pomTaskId, setPomTaskId] = useState(null);
-  const [pomGoalId, setPomGoalId] = useState(null);
-  const [pomFocusTargetMins, setPomFocusTargetMins] = useState(DEFAULT_DURATIONS.defaultFocus);
+  const [pomSeconds, setPomSeconds] = useState(() => {
+    if (!restored) return getFocusSeconds(null, DEFAULT_DURATIONS);
+    const live = restored.startedAt ? (Date.now() - restored.startedAt) / 1000 : 0;
+    return Math.max(0, Math.ceil(restored.targetSec - restored.accumulatedSec - live));
+  });
+  const [pomRunning, setPomRunningInternal] = useState(() => !!restored?.running);
+  const [pomTaskId, setPomTaskId] = useState(() => restored?.taskId ?? null);
+  const [pomGoalId, setPomGoalId] = useState(() => restored?.goalId ?? null);
+  const [pomFocusTargetMins, setPomFocusTargetMins] = useState(() => restored?.targetMins ?? DEFAULT_DURATIONS.defaultFocus);
   // The most-recent finished session, used to render the celebration banner
   // on the Focus tab. Clears when a new session starts or the user dismisses.
   // Shape: { id, taskId, goalId, mins, completedAt, kind: "complete" | "early" }
@@ -66,11 +73,12 @@ export function useFocusTimer({
   // field from the post-session "What moved forward?" prompt.
   const [lastSession, setLastSession] = useState(null);
   const intervalRef = useRef(null);
-  const startedAtRef = useRef(null);
-  const accumulatedSecRef = useRef(0);
+  const runningRef = useRef(!!restored?.running);
+  const startedAtRef = useRef(restored?.startedAt ?? null);
+  const accumulatedSecRef = useRef(restored?.accumulatedSec ?? 0);
   const onBudgetSpentRef = useRef(onBudgetSpent);
   useEffect(() => { onBudgetSpentRef.current = onBudgetSpent; });
-  const targetSecRef = useRef(getFocusSeconds(null, DEFAULT_DURATIONS));
+  const targetSecRef = useRef(restored?.targetSec ?? getFocusSeconds(null, DEFAULT_DURATIONS));
   const settingsAppliedRef = useRef(false);
 
   // Restore pom durations + dial defaults from settings on first load.
@@ -78,6 +86,9 @@ export function useFocusTimer({
     if (settingsAppliedRef.current || !settingsFromDb?.pomDurations) return;
     settingsAppliedRef.current = true;
     setPomDurations(settingsFromDb.pomDurations);
+    // A session already in progress (restored, or started before settings
+    // arrived) owns the dial — don't snap it back to the default length.
+    if (runningRef.current || accumulatedSecRef.current > 0) return;
     const startSecs = getFocusSeconds(null, settingsFromDb.pomDurations);
     setPomSeconds(startSecs);
     targetSecRef.current = startSecs;
@@ -96,20 +107,65 @@ export function useFocusTimer({
   // running→paused transition banks the active run into accumulated; every
   // paused→running transition snapshots the resume timestamp. Without
   // this, a pause would lose all elapsed time and a resume would treat
-  // every session as fresh. Returned as `setPomRunning` so consumers
-  // call it transparently.
+  // every session as fresh. The refs are updated synchronously here, not
+  // inside a state updater (StrictMode double-invokes updaters in dev, which
+  // would bank a run twice). Returned as `setPomRunning`.
   const setPomRunning = useCallback((next) => {
-    setPomRunningInternal((prev) => {
-      if (next === prev) return prev;
-      if (next) {
-        startedAtRef.current = Date.now();
-      } else if (startedAtRef.current != null) {
-        accumulatedSecRef.current += (Date.now() - startedAtRef.current) / 1000;
-        startedAtRef.current = null;
-      }
-      return next;
-    });
+    if (next === runningRef.current) return;
+    runningRef.current = next;
+    if (next) {
+      startedAtRef.current = Date.now();
+    } else if (startedAtRef.current != null) {
+      accumulatedSecRef.current += (Date.now() - startedAtRef.current) / 1000;
+      startedAtRef.current = null;
+    }
+    setPomRunningInternal(next);
   }, []);
+
+  // Mirror the in-flight session to localStorage so a reload resumes it. Runs
+  // after every start / pause / resume / task switch; the explicit clears in
+  // complete / end-early / reset cover the transitions that don't change
+  // these deps (e.g. resetting an already-paused dial).
+  useEffect(() => {
+    try {
+      if (!runningRef.current && accumulatedSecRef.current <= 0) {
+        localStorage.removeItem(FOCUS_SESSION_KEY);
+        return;
+      }
+      localStorage.setItem(FOCUS_SESSION_KEY, JSON.stringify({
+        taskId: pomTaskId,
+        goalId: pomGoalId,
+        targetMins: pomFocusTargetMins,
+        targetSec: targetSecRef.current,
+        accumulatedSec: accumulatedSecRef.current,
+        startedAt: startedAtRef.current,
+        running: runningRef.current,
+        savedAt: Date.now(),
+      }));
+    } catch { /* storage unavailable — the session just won't survive a reload */ }
+  }, [pomRunning, pomTaskId, pomGoalId, pomFocusTargetMins]);
+
+  const clearSavedSession = () => {
+    try { localStorage.removeItem(FOCUS_SESSION_KEY); } catch { /* ignore */ }
+  };
+
+  // Append a focusLog entry for `mins` on a task, stamped at `at`.
+  const logFocus = useCallback((mins, taskId, goalId, at) => {
+    const entry = {
+      id: newId(),
+      taskId,
+      goalId,
+      mins,
+      at: at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      day: localDateStr(at),
+      // Sort key for the sharded focusLog subcollection — the entry docs come
+      // back unordered, so this reconstructs newest-first on load. Displayed
+      // time still comes from `at`/`day`.
+      createdAt: at.getTime(),
+    };
+    applyFocusLogUpdate((l) => [entry, ...l]);
+    return entry;
+  }, [applyFocusLogUpdate]);
 
   const stopTimer = useCallback(() => {
     clearInterval(intervalRef.current);
@@ -127,28 +183,21 @@ export function useFocusTimer({
     // target by minutes, but the user reserved exactly `target` for this
     // task. Don't inflate focusLog totals.
     const mins = Math.max(1, Math.round(target / 60));
-    const at = new Date();
-    const entry = {
-      id: newId(),
-      taskId: pomTaskId,
-      goalId: pomGoalId,
-      mins,
-      at: at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      day: localDateStr(at),
-      // Sort key for the sharded focusLog subcollection — the entry docs come
-      // back unordered, so this reconstructs newest-first on load. Displayed
-      // time still comes from `at`/`day`.
-      createdAt: at.getTime(),
-    };
-    applyFocusLogUpdate((l) => [entry, ...l]);
-    // The focusLog entry above IS the record of this session — task minute/
-    // session totals are derived from focusLog, so there's nothing to write
-    // back onto the goal here.
+    // Stamp the moment the target was actually reached, not "now": a session
+    // that ended while the phone was locked is only noticed on return, and a
+    // 23:45 start would otherwise be credited to the next day.
+    const overshootSec = Math.max(0, currentElapsedSec() - target);
+    const at = new Date(Date.now() - overshootSec * 1000);
+    // The focusLog entry IS the record of this session — task minute/session
+    // totals are derived from focusLog, so nothing is written back onto the goal.
+    const entry = logFocus(mins, pomTaskId, pomGoalId, at);
     setLastSession({ id: entry.id, taskId: pomTaskId, goalId: pomGoalId, mins, completedAt: at.toISOString(), kind: "complete" });
     playTimerSound("focusEnd");
     haptic([0, 30, 40, 30]);   // celebratory buzz on mobile, matching the reward system
     accumulatedSecRef.current = 0;
     startedAtRef.current = null;
+    runningRef.current = false;
+    clearSavedSession();
     const task = pomGoalId && pomTaskId
       ? goals.find((g) => g.id === pomGoalId)?.tasks.find((t) => t.id === pomTaskId)
       : null;
@@ -158,7 +207,7 @@ export function useFocusTimer({
     targetSecRef.current = nextSecs;
     setPomSeconds(nextSecs);
     setPomRunningInternal(false);
-  }, [pomGoalId, pomTaskId, goals, pomDurations, applyFocusLogUpdate]);
+  }, [pomGoalId, pomTaskId, goals, pomDurations, logFocus]);
 
   // Sync the displayed pomSeconds from wall-clock. If we've crossed the
   // target, complete. Cheap; safe to call from the tick AND from a
@@ -203,6 +252,14 @@ export function useFocusTimer({
   // end-of-session chime can fire even if the tab loses focus later.
   const startTaskTimer = useCallback((goalId, taskId, opts = {}) => {
     if (pomRunning && pomTaskId === taskId) { stopTimer(); return; }
+    // Same task, paused mid-session → resume rather than restart (a restart
+    // would throw the banked minutes away).
+    if (!pomRunning && pomTaskId === taskId && accumulatedSecRef.current > 0) {
+      getAudioCtx();
+      setPomRunning(true);
+      if (onSessionStart) onSessionStart();
+      return;
+    }
     const task = goals.find((g) => g.id === goalId)?.tasks.find((t) => t.id === taskId);
     // The ETA is a budget that drains across laps: start the dial at the
     // remaining minutes (eta − time already logged), not the full estimate.
@@ -221,7 +278,11 @@ export function useFocusTimer({
     }
     const focusMins = (remaining != null && remaining > 0) ? remaining : pomDurations.defaultFocus;
     getAudioCtx();
+    // Switching away from a session in progress: credit the time already spent
+    // to the task it was spent on. Under 30s reads as an accidental start.
+    const bankedSec = currentElapsedSec();
     stopTimer();
+    if (bankedSec >= 30) logFocus(Math.max(1, Math.round(bankedSec / 60)), pomTaskId, pomGoalId, new Date());
     setPomGoalId(goalId);
     setPomTaskId(taskId);
     setPomFocusTargetMins(focusMins);
@@ -233,7 +294,7 @@ export function useFocusTimer({
     setLastSession(null); // a new session begins — close the previous celebration
     setPomRunning(true);
     if (onSessionStart) onSessionStart();
-  }, [pomRunning, pomTaskId, goals, focusLog, pomDurations, stopTimer, setPomRunning, onSessionStart]);
+  }, [pomRunning, pomTaskId, pomGoalId, goals, focusLog, pomDurations, stopTimer, setPomRunning, onSessionStart, logFocus]);
 
   const dismissLastSession = useCallback(() => setLastSession(null), []);
 
@@ -259,6 +320,7 @@ export function useFocusTimer({
   //  - No task linked: just reset to default focus length.
   const resetTimer = useCallback(() => {
     stopTimer();
+    clearSavedSession();
     if (pomTaskId) {
       const remainingMins = Math.max(1, Math.ceil((targetSecRef.current - currentElapsedSec()) / 60));
       setPomGoalId(null);
@@ -292,23 +354,12 @@ export function useFocusTimer({
     if (elapsedSec <= 0) return;
     const mins = Math.max(1, Math.round(elapsedSec / 60));
     const at = new Date();
-    const entry = {
-      id: newId(),
-      taskId: pomTaskId,
-      goalId: pomGoalId,
-      mins,
-      at: at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-      day: localDateStr(at),
-      // Sort key for the sharded focusLog subcollection — the entry docs come
-      // back unordered, so this reconstructs newest-first on load. Displayed
-      // time still comes from `at`/`day`.
-      createdAt: at.getTime(),
-    };
-    applyFocusLogUpdate((l) => [entry, ...l]);
     // No task write-back — task totals derive from focusLog (see completeSession).
+    const entry = logFocus(mins, pomTaskId, pomGoalId, at);
     setLastSession({ id: entry.id, taskId: pomTaskId, goalId: pomGoalId, mins, completedAt: at.toISOString(), kind: "early" });
     accumulatedSecRef.current = 0;
     startedAtRef.current = null;
+    clearSavedSession();
     const task = pomGoalId && pomTaskId
       ? goals.find((g) => g.id === pomGoalId)?.tasks.find((t) => t.id === pomTaskId)
       : null;
@@ -327,7 +378,7 @@ export function useFocusTimer({
     const nextSecs = getFocusSeconds(focusMins, pomDurations);
     targetSecRef.current = nextSecs;
     setPomSeconds(nextSecs);
-  }, [pomTaskId, pomGoalId, goals, focusLog, pomDurations, stopTimer, applyFocusLogUpdate]);
+  }, [pomTaskId, pomGoalId, goals, focusLog, pomDurations, stopTimer, logFocus]);
 
   // Update a duration field (defaultFocus / break) and persist. When the
   // user is sitting idle with no task linked, reflect the new defaultFocus

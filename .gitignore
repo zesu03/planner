@@ -7,6 +7,7 @@ dist
 
 # Plaintext backup artifact — only the encrypted .gpg is ever committed
 _backup.json
+_backup.json.sha
 
 # Rollback copy of the live rules, written by scripts/deploy-rules.mjs
 firestore.rules.live-backup

@@ -8,9 +8,26 @@
 // Env:  FIREBASE_SERVICE_ACCOUNT  base64-encoded service-account JSON (same
 //                                 value used by the Vercel functions).
 // Usage: node scripts/backup.mjs [outPath]     (default: ./_backup.json)
+//
+// Also writes `${outPath}.sha` — a SHA-256 of the DATA ONLY (canonical,
+// key-sorted, `exportedAt` excluded). The workflow compares it to
+// backups/CHECKSUM to skip no-change runs. Hashing the whole file never
+// matched (exportedAt changes every run), so every run committed.
 
 import admin from "firebase-admin";
+import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
+
+// Key-sorted JSON so the hash doesn't depend on the field order Firestore
+// happens to return.
+function canonical(v) {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
+  if (v && typeof v === "object") {
+    if (typeof v.toJSON === "function") return canonical(v.toJSON());
+    return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(",")}}`;
+  }
+  return JSON.stringify(v) ?? "null";
+}
 
 const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
 if (!raw) {
@@ -53,7 +70,11 @@ async function main() {
     users,
   };
   writeFileSync(outPath, JSON.stringify(payload, null, 2));
-  console.log(`Backed up ${usersSnap.size} user(s) -> ${outPath}`);
+  const dataSha = createHash("sha256")
+    .update(canonical({ schemaVersion: payload.schemaVersion, users }))
+    .digest("hex");
+  writeFileSync(`${outPath}.sha`, dataSha + "\n");
+  console.log(`Backed up ${usersSnap.size} user(s) -> ${outPath} (data sha ${dataSha.slice(0, 12)})`);
 }
 
 main()

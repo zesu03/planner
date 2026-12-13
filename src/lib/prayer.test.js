@@ -1,7 +1,57 @@
 import { describe, it, expect } from "vitest";
-import { isFriday, prayerDisplayName, nextPrayer, prayerTimesMirrorFresh, parsePrayerMarkParam, allFardDone } from "./prayer";
+import { isFriday, prayerDisplayName, nextPrayer, prayerTimesMirrorFresh, parsePrayerMarkParam, allFardDone, aladhanYmd, prayerLocKey, prayerWindowRemaining, fmtMinsLeft } from "./prayer";
+
+describe("prayerWindowRemaining — how long a due prayer stays on time", () => {
+  const T = { Fajr: "05:00", Sunrise: "06:30", Dhuhr: "12:30", Asr: "15:45", Maghrib: "18:20", Isha: "19:50" };
+  const at = (hh, mm) => new Date(2026, 5, 15, hh, mm); // local wall clock
+
+  it("counts down to the window's end inside it", () => {
+    expect(prayerWindowRemaining(T, "Fajr", at(6, 10))).toBe(20);   // → Sunrise
+    expect(prayerWindowRemaining(T, "Dhuhr", at(12, 30))).toBe(195); // → Asr
+    expect(prayerWindowRemaining(T, "Asr", at(18, 5))).toBe(15);     // → Maghrib
+    expect(prayerWindowRemaining(T, "Maghrib", at(19, 0))).toBe(50); // → Isha
+  });
+  it("runs Isha on to the next Fajr, across midnight", () => {
+    expect(prayerWindowRemaining(T, "Isha", at(23, 0))).toBe(360); // 23:00 → 05:00
+    expect(prayerWindowRemaining(T, "Isha", at(2, 0))).toBe(180);  // 02:00 → 05:00
+  });
+  it("is null outside the window, for non-fard, or without timings", () => {
+    expect(prayerWindowRemaining(T, "Fajr", at(7, 0))).toBeNull();   // after Sunrise
+    expect(prayerWindowRemaining(T, "Dhuhr", at(11, 0))).toBeNull(); // not started
+    expect(prayerWindowRemaining(T, "Isha", at(12, 0))).toBeNull();
+    expect(prayerWindowRemaining(T, "Sunrise", at(6, 40))).toBeNull();
+    expect(prayerWindowRemaining(null, "Fajr", at(5, 10))).toBeNull();
+  });
+  it("formats compactly", () => {
+    expect(fmtMinsLeft(12)).toBe("12 min");
+    expect(fmtMinsLeft(60)).toBe("1h");
+    expect(fmtMinsLeft(125)).toBe("2h 5m");
+    expect(fmtMinsLeft(null)).toBe("");
+  });
+});
 
 const FARD = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+
+describe("prayer-time day + location identity", () => {
+  it("aladhanYmd converts Aladhan's DD-MM-YYYY and rejects junk", () => {
+    expect(aladhanYmd("07-03-2027")).toBe("2027-03-07");
+    expect(aladhanYmd("2027-03-07")).toBeNull();
+    expect(aladhanYmd(undefined)).toBeNull();
+  });
+  it("prayerLocKey distinguishes coords from city and ignores city case", () => {
+    expect(prayerLocKey({ kind: "coords", lat: 51.5, lng: -0.1 })).toBe("c:51.5,-0.1");
+    expect(prayerLocKey({ kind: "city", city: "London", country: "UK" }))
+      .toBe(prayerLocKey({ kind: "city", city: "london", country: "uk" }));
+    expect(prayerLocKey(null)).toBeNull();
+  });
+  it("a mirror without the location zone (older client) is rewritten once tz is known", () => {
+    const times = { Fajr: "05:00", Dhuhr: "12:19", Asr: "16:46", Maghrib: "18:36", Isha: "19:37" };
+    const legacy = { date: "2026-08-06", times };
+    expect(prayerTimesMirrorFresh(legacy, "2026-08-06", times)).toBe(true);
+    expect(prayerTimesMirrorFresh(legacy, "2026-08-06", times, 1, "Europe/London")).toBe(false);
+    expect(prayerTimesMirrorFresh({ ...legacy, tz: "Europe/London" }, "2026-08-06", times, 1, "Europe/London")).toBe(true);
+  });
+});
 
 describe("allFardDone", () => {
   const full = (day) => ({ Fajr: [day], Dhuhr: [day], Asr: [day], Maghrib: [day], Isha: [day] });

@@ -5,7 +5,7 @@ import { localDateStr, addDaysToStr } from "../lib/dates";
 import { QAZA_PRAYERS, paidOnDay } from "../lib/qaza";
 import ProgressBar from "./ProgressBar";
 import Modal from "./Modal";
-import { S, tintA, goldA } from "../lib/styles";
+import { S, tintA, goldA, ON_PRAYER_COLOR } from "../lib/styles";
 
 // Qaza (missed-prayer makeup) ledger — the Prayer tab's accountability centre.
 // Reads an explicit stored ledger (see lib/qaza.js) and renders: a hero
@@ -260,7 +260,7 @@ function QazaRow({ p, owed, paidToday, paidTotalP, onPay, onUndo, onAdjust }) {
               display: "inline-flex", alignItems: "center", gap: 5,
               padding: "7px 12px", borderRadius: 9, fontSize: 13, fontWeight: 600, whiteSpace: "nowrap",
               background: owed === 0 ? "transparent" : color,
-              color: owed === 0 ? "var(--text-muted)" : "#fff",
+              color: owed === 0 ? "var(--text-muted)" : ON_PRAYER_COLOR,
               border: `0.5px solid ${owed === 0 ? "var(--color-border-tertiary)" : color}`,
               opacity: owed === 0 ? 0.45 : 1, cursor: owed === 0 ? "not-allowed" : "pointer",
             }}>＋ Made up</button>
