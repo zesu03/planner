@@ -41,11 +41,6 @@ makes another item urgent (e.g. Ramadan approaching → jump to #1).
    the textarea "Private — never shared with AI." For grief, family
    conflict, the things too tender to be analysed.
 
-6. **Quran continuity tracker.** `quranPages` is free text — 30 entries
-   in 30 days, all disconnected. Add a cumulative "I'm in juz X / surah Y"
-   anchor that persists across days. Probably a separate `quranProgress`
-   field on settings or a new top-level field.
-
 7. **AI-assisted prompting during filling.** Currently AI Mirror is
    post-hoc (after Generate). Live mentor suggestions as the user types
    would change the dynamic — e.g. user writes "got angry at brother" →
@@ -74,6 +69,7 @@ makes another item urgent (e.g. Ramadan approaching → jump to #1).
 - Tawbah walkthrough (`tawbah` field + 3 affirmation checkboxes, conditional on repentText/sinTags)
 - Per-active-goal nightly check (`goalChecks` field + yes/partial/no per goal, above the five pillars)
 - AI mirror sees all four new signals + has explicit guidance in the system prompt for each
+- Quran continuity tracker (`quranRead` page counter + `settings.quranGoal` khatm/daily target + tracker dialog; was item #6)
 
 ## Prayer — deferred from the Prayer/Focus/Stats critical review
 

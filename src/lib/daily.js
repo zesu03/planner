@@ -58,6 +58,7 @@ export function muhasabaState(entry, isFilledFn) {
   if (isFilledFn(entry)) return "filled";
   const touched = !!(
     entry.quranPages ||
+    entry.quranRead > 0 ||
     entry.dhikr ||
     entry.makeupNote ||
     entry.repentText ||

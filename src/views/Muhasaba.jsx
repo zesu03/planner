@@ -1,4 +1,4 @@
-import { useState, useRef, useLayoutEffect } from "react";
+import { useState, useRef, useLayoutEffect, useCallback } from "react";
 import {
   FARD_PRAYERS,
   VOLUNTARY_PRAYERS,
@@ -7,6 +7,8 @@ import {
   FAST_KEY,
 } from "../lib/constants";
 import { ramadanDay, isTarawihNight } from "../lib/ramadan";
+import { quranProgress, quranSummary } from "../lib/quran";
+import QuranTracker from "../components/muhasaba/QuranTracker";
 import { Icon } from "../components/icons";
 import { fmt, todayStr, addDays, addDaysToStr } from "../lib/dates";
 import { fmtMins } from "../lib/focus";
@@ -43,12 +45,19 @@ export default function Muhasaba({
   // the Fast pill log a fast the user forgot to tick on the day.
   hijriOffset = 0,
   togglePrayerLogOnDay,
+  // Quran tracker target (settings.quranGoal, or null) and its setter.
+  quranGoal = null,
+  setQuranGoal,
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyOpenDay, setHistoryOpenDay] = useState(null);
   // The candid AI reflection opens in a focused modal rather than sitting as
   // another card at the bottom of an already-long page.
   const [mirrorOpen, setMirrorOpen] = useState(false);
+  // Quran tracker dialog. Stable onClose: Modal re-focuses its first control
+  // whenever onClose changes, and this view re-renders on every keystroke.
+  const [quranOpen, setQuranOpen] = useState(false);
+  const closeQuran = useCallback(() => setQuranOpen(false), []);
   // Day strip renders as many recent days as fit its width (no horizontal
   // scroll) + a "Pick" cell for older dates; stripDayCount is measured below.
   const stripRef = useRef(null);
@@ -139,7 +148,7 @@ export default function Muhasaba({
   // context band's "reckoning" meter. Prayers/focus are auto context, so
   // pillar 1 counts only the user-entered Quran/dhikr/make-up.
   const pillarsTouched = [
-    !!(entry.quranPages || entry.dhikr || entry.makeupNote),
+    !!(entry.quranPages || entry.quranRead > 0 || entry.dhikr || entry.makeupNote),
     !!(entry.repentText || (entry.sinTags || []).length || Object.keys(entry.relations || {}).length),
     !!entry.ghaflahNote,
     !!(entry.niyyahRating > 0 || entry.bestDeed),
@@ -276,6 +285,8 @@ export default function Muhasaba({
         voluntaryPrayers={dayVoluntaryList}
         fast={dayFast}
         onToggleFast={togglePrayerLogOnDay ? () => togglePrayerLogOnDay(FAST_KEY, day) : undefined}
+        quranSummary={quranSummary(quranProgress(quranGoal, muhasaba, todayStr()))}
+        onOpenQuran={setQuranGoal ? () => setQuranOpen(true) : undefined}
       />
 
       {/* 2. Manhiyat */}
@@ -486,6 +497,12 @@ export default function Muhasaba({
           </div>
         )}
       </Modal>
+
+      {setQuranGoal && (
+        <QuranTracker open={quranOpen} onClose={closeQuran}
+          day={day} today={todayStr()} entry={entry} updateEntry={updateEntry}
+          muhasaba={muhasaba} goal={quranGoal} setGoal={setQuranGoal} hijriOffset={hijriOffset} />
+      )}
 
       <div style={{ fontSize: 12, color: "var(--text-muted)", textAlign: "center", marginBottom: 24 }}>
         {entry.updatedAt

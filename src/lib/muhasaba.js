@@ -2,6 +2,10 @@
 import { localDateStr } from "./dates";
 
 export const emptyMuhasabaEntry = () => ({
+  // Pages of Quran read that day (number) — the Quran tracker's daily count.
+  // `quranPages` (string) is the older free-text field, kept as the
+  // tracker's optional "what did I read" note.
+  quranRead: 0,
   quranPages: "",
   dhikr: false,
   makeupNote: "",
@@ -57,6 +61,7 @@ export const isMuhasabaFilled = (e) => {
   if (!e) return false;
   return !!(
     e.quranPages ||
+    e.quranRead > 0 ||
     e.dhikr ||
     e.makeupNote ||
     e.repentText ||

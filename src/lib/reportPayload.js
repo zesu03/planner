@@ -28,11 +28,12 @@
 import { addDaysToStr, todayStr, weekdayOf } from "./dates";
 import { PRAYERS, VOLUNTARY_PRAYERS, TARAWIH, FAST_KEY } from "./constants";
 import { hijriLabel, ramadanDay, isTarawihNight } from "./ramadan";
+import { quranProgress } from "./quran";
 import { isRecurring, isDoneOn, isScheduledOn, recurringStreak, recurringCompletionRate } from "./goals";
 import { muhasabaStreak } from "./muhasaba";
 import { qazaOwed, QAZA_PRAYERS } from "./qaza";
 
-export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate, hijriOffset = 0 }) {
+export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate, hijriOffset = 0, quranGoal = null }) {
   const entry = muhasaba[day] || {};
   const today = todayStr();
   const isToday = day === today;
@@ -87,6 +88,29 @@ export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, 
         lastTen: rDay >= 21,
         fasted: fastLog.includes(day),
         fastsSoFar: Array.from({ length: rDay }, (_, i) => addDaysToStr(day, -i)).filter((d) => fastLog.includes(d)).length,
+      }
+    : null;
+
+  // Quran — the day's pages and, when a target is set, where the user stands
+  // against it as of that day. Null when there's neither.
+  const qp = quranProgress(quranGoal, muhasaba, day);
+  const quran = qp.goal || qp.todayRead
+    ? {
+        pagesToday: qp.todayRead,
+        avgLast7: Math.round(qp.avg * 10) / 10,
+        target: !qp.goal ? null
+          : qp.goal.mode === "daily"
+            ? { mode: "daily", perDay: qp.goal.perDay, metToday: qp.metToday }
+            : {
+                mode: "khatm",
+                position: qp.position,
+                totalPages: qp.goal.totalPages,
+                deadline: qp.goal.deadline,
+                pagesPerDayNeeded: qp.dailyTarget,
+                complete: qp.complete,
+                overdue: qp.overdue,
+                onTrack: qp.onTrack,
+              },
       }
     : null;
 
@@ -240,6 +264,7 @@ export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, 
     // Computed offline for any day; Aladhan's string (today only) is the fallback.
     hijriHint: hijriLabel(day, hijriOffset) || (isToday ? (hijriDate || null) : null),
     ramadan,
+    quran,
     isToday,
     entryUpdatedAt: entry.updatedAt || null,
     prayers: {
@@ -256,6 +281,7 @@ export function buildReportPayload(day, { goals, prayerLog, focusLog, muhasaba, 
     qaza: qazaSummary,
     muhasaba: {
       quranPages: entry.quranPages || null,
+      quranRead: entry.quranRead || 0,
       dhikr: !!entry.dhikr,
       makeupNote: entry.makeupNote || null,
       repentText: entry.repentText || null,

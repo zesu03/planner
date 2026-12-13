@@ -24,6 +24,7 @@ describe("isMuhasabaFilled", () => {
   });
   it("true when any signal is present", () => {
     expect(isMuhasabaFilled({ ...emptyMuhasabaEntry(), quranPages: "3" })).toBe(true);
+    expect(isMuhasabaFilled({ ...emptyMuhasabaEntry(), quranRead: 4 })).toBe(true);
     expect(isMuhasabaFilled({ ...emptyMuhasabaEntry(), dhikr: true })).toBe(true);
     expect(isMuhasabaFilled({ ...emptyMuhasabaEntry(), sinTags: ["Anger"] })).toBe(true);
     expect(isMuhasabaFilled({ ...emptyMuhasabaEntry(), shukr: ["", "alhamdulillah", ""] })).toBe(true);

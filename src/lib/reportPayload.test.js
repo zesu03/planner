@@ -29,3 +29,16 @@ describe("buildReportPayload — Ramadan", () => {
     expect(p.hijriHint).toBe("4 Rajab 1448 AH");
   });
 });
+
+describe("buildReportPayload — Quran", () => {
+  const goal = { mode: "khatm", totalPages: 604, startPage: 1, startDate: "2027-02-01", deadline: "2027-03-09", perDay: 5 };
+  it("carries the day's pages and the khatm standing", () => {
+    const muhasaba = { "2027-02-01": { quranRead: 20 }, "2027-02-02": { quranRead: 10, quranPages: "Al-Baqarah" } };
+    const p = buildReportPayload("2027-02-02", ctx({}, { muhasaba, quranGoal: goal }));
+    expect(p.quran).toMatchObject({ pagesToday: 10, target: { mode: "khatm", position: 30, totalPages: 604, deadline: "2027-03-09", complete: false } });
+    expect(p.muhasaba).toMatchObject({ quranRead: 10, quranPages: "Al-Baqarah" });
+  });
+  it("is null when nothing is tracked", () => {
+    expect(buildReportPayload("2027-02-02", ctx()).quran).toBeNull();
+  });
+});

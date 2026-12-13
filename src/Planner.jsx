@@ -24,6 +24,7 @@ import { qazaOwed, QAZA_PRAYERS } from "./lib/qaza";
 import { nextPrayer as computeNextPrayer, parsePrayerMarkParam, allFardDone } from "./lib/prayer";
 import { normalizeJamaahTime, FARD } from "./lib/jamaah";
 import { normalizeHijriOffset, hijriLabel, ramadanStatus } from "./lib/ramadan";
+import { normalizeQuranGoal } from "./lib/quran";
 import { dayPhase, prayersToday, focusToday, muhasabaState, yesterdayDua, firstOpenTask, istiqamahStreak, istiqamahActiveToday } from "./lib/daily";
 import { fmtTime, focusStreakDays, STREAK_MILESTONES } from "./lib/focus";
 import { rewardMilestone } from "./lib/feedback";
@@ -227,6 +228,13 @@ export default function Planner({ user }) {
     updateSettings((prev) => ({ ...prev, hijriOffset: normalizeHijriOffset(v) }));
   }
   const hijriToday = hijriLabel(todayStr(), hijriOffset) || hijriDate;
+
+  // Quran tracker target (null until the user sets one). Written whole — every
+  // key, null rather than absent — because settings save as a merge delta.
+  const quranGoal = normalizeQuranGoal(userSettings.quranGoal);
+  function setQuranGoal(goal) {
+    updateSettings((prev) => ({ ...prev, quranGoal: goal || null }));
+  }
   const ramadan = ramadanStatus(todayStr(), hijriOffset);
 
   // Celebration toast — single slot, latest wins. Three sources:
@@ -516,7 +524,7 @@ export default function Planner({ user }) {
   // only (Generate / Regenerate in the Mirror card); no auto-generation, to
   // save API quota and let the user decide when to be reflected on.
   const { aiLoadingDay, aiError, generateReport } = useReport({
-    goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate: hijriToday, hijriOffset, applyMuhasabaUpdate,
+    goals, prayerLog, focusLog, muhasaba, qaza, prayerTimes, hijriDate: hijriToday, hijriOffset, quranGoal, applyMuhasabaUpdate,
   });
 
   const selected   = goals.find(g => g.id===selectedId);
@@ -1274,6 +1282,8 @@ export default function Planner({ user }) {
           generateReport={generateReport}
           hijriOffset={hijriOffset}
           togglePrayerLogOnDay={togglePrayerLogOnDay}
+          quranGoal={quranGoal}
+          setQuranGoal={setQuranGoal}
         />
       )}
 

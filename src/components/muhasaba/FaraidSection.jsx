@@ -2,6 +2,7 @@ import { FARD_PRAYERS, VOLUNTARY_PRAYERS, PRAYER_COLORS, TARAWIH } from "../../l
 import { PrayerIcon } from "../icons";
 import { goldA, S, ink, tintA } from "../../lib/styles";
 import Section from "./Section";
+import PageStepper from "./PageStepper";
 
 // Pillar 1 — Fara'id (obligations): the day's fard + voluntary prayer pills
 // (auto from prayerLog), Quran/dhikr entry, and a make-up plan note.
@@ -14,6 +15,9 @@ import Section from "./Section";
 export default function FaraidSection({
   entry, updateEntry, dayPrayersDone, dayVoluntaryDone,
   voluntaryPrayers = VOLUNTARY_PRAYERS, fast = null, onToggleFast,
+  // Quran tracker: a one-line progress summary ("212/604 · 14/day") and the
+  // handler that opens the tracker dialog.
+  quranSummary = "Quran tracker", onOpenQuran,
 }) {
   const noor = "var(--noor)";
   return (
@@ -78,11 +82,23 @@ export default function FaraidSection({
         )}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 10, alignItems: "end", marginBottom: 10 }}>
-        <div>
-          <label style={{ fontSize: 13, color: "var(--text-secondary)", display: "block", marginBottom: 4 }}>Quran today (pages / ayat)</label>
-          <input value={entry.quranPages} onChange={(e) => updateEntry({ quranPages: e.target.value })}
-            placeholder="e.g. 2 pages, Surah Mulk v.1-10"
-            style={{ width: "100%", boxSizing: "border-box" }} />
+        {/* Quran — a page counter; the summary link opens the tracker
+            (progress, target, note). Same height as the old text box. */}
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
+            <label htmlFor="muhasaba-quran" style={{ fontSize: 13, color: "var(--text-secondary)", flexShrink: 0 }}>Quran</label>
+            {onOpenQuran && (
+              <button type="button" onClick={onOpenQuran} aria-haspopup="dialog" title="Open the Quran tracker"
+                style={{
+                  minWidth: 0, minHeight: 0, padding: 0, background: "transparent", border: "none", boxShadow: "none",
+                  fontSize: 12, fontWeight: 600, color: "var(--gold)", cursor: "pointer",
+                  whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
+                }}>
+                {quranSummary} ›
+              </button>
+            )}
+          </div>
+          <PageStepper id="muhasaba-quran" value={entry.quranRead || 0} onChange={(n) => updateEntry({ quranRead: n })} />
         </div>
         <label style={{
           display: "flex", alignItems: "center", gap: 7, fontSize: 14,

@@ -89,6 +89,18 @@ export function isTarawihNight(ymd, offset = 0) {
   return ramadanDay(addDaysToStr(ymd, 1), offset) != null;
 }
 
+// The next Eid al-Fitr (1 Shawwal) on or after `ymd`, as "YYYY-MM-DD" — the
+// "finish by Eid" deadline for a Quran target. Walks forward day by day (at
+// most ~a Hijri year, cheap); null if the runtime has no Islamic calendar.
+export function nextEidAlFitr(ymd, offset = 0) {
+  if (!hijriFor(ymd, offset)) return null;
+  for (let i = 0, d = ymd; i < 400; i++, d = addDaysToStr(d, 1)) {
+    const h = hijriFor(d, offset);
+    if (h && h.month === SHAWWAL && h.day === 1) return d;
+  }
+  return null;
+}
+
 function toMins(s) {
   if (typeof s !== "string") return null;
   const m = s.match(/(\d{1,2}):(\d{2})/);

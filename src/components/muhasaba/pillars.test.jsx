@@ -19,19 +19,27 @@ const base = () => emptyMuhasabaEntry();
 describe("FaraidSection", () => {
   it("shows prayer pills (done marked) and persists Quran / dhikr / make-up edits", () => {
     const updateEntry = vi.fn();
+    const onOpenQuran = vi.fn();
     render(
       <FaraidSection
         entry={base()}
         updateEntry={updateEntry}
         dayPrayersDone={["Fajr"]}
         dayVoluntaryDone={[]}
+        quranSummary="212/604 · 14/day"
+        onOpenQuran={onOpenQuran}
       />
     );
     expect(screen.getByText("Pillar 1")).toBeTruthy();
     expect(screen.getByText("none tonight — Tahajjud is in the last third of the night")).toBeTruthy();
 
-    fireEvent.change(screen.getByPlaceholderText(/2 pages, Surah Mulk/), { target: { value: "3 pages" } });
-    expect(updateEntry).toHaveBeenCalledWith({ quranPages: "3 pages" });
+    // Quran is a page counter; the summary link opens the tracker.
+    fireEvent.click(screen.getByRole("button", { name: "One page more" }));
+    expect(updateEntry).toHaveBeenCalledWith({ quranRead: 1 });
+    fireEvent.change(screen.getByLabelText("Quran"), { target: { value: "12" } });
+    expect(updateEntry).toHaveBeenCalledWith({ quranRead: 12 });
+    fireEvent.click(screen.getByRole("button", { name: /212\/604 · 14\/day/ }));
+    expect(onOpenQuran).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("checkbox"));
     expect(updateEntry).toHaveBeenCalledWith({ dhikr: true });

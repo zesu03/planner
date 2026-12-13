@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   hijriFor, hijriLabel, ramadanDay, ramadanStatus, isTarawihNight,
-  fastPhase, normalizeHijriOffset,
+  fastPhase, normalizeHijriOffset, nextEidAlFitr,
 } from "./ramadan";
 
 // Umm al-Qura 1448: 1 Ramadan = 2027-02-08, 29 Ramadan = 2027-03-08,
@@ -89,5 +89,13 @@ describe("fastPhase", () => {
     expect(fastPhase({ Fajr: "5:12 (GMT)", Maghrib: "17:26 (GMT)" }, at(16, 0))).toEqual({ phase: "fasting", time: "17:26", mins: 86 });
     expect(fastPhase(null, at(12, 0))).toBeNull();
     expect(fastPhase({ Fajr: "05:12" }, at(12, 0))).toBeNull();
+  });
+});
+
+describe("nextEidAlFitr", () => {
+  it("finds the coming 1 Shawwal, honouring the offset", () => {
+    expect(nextEidAlFitr("2026-12-14")).toBe("2027-03-09");
+    expect(nextEidAlFitr("2027-03-09")).toBe("2027-03-09"); // Eid day itself
+    expect(nextEidAlFitr("2026-12-14", -1)).toBe("2027-03-10");
   });
 });
