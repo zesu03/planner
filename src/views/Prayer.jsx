@@ -78,6 +78,8 @@ export default function Prayer({
   setHijriOffset,
   notifications,
   updateNotifications,
+  // Opens the full-screen tasbih counter (Planner owns it).
+  onOpenTasbih,
 }) {
   // Re-render every 30s so the window countdown and the "now" badge stay live
   // while the tab sits open.
@@ -221,6 +223,21 @@ export default function Prayer({
               colours — theme vars would invert to dark-on-dark in light mode. */}
           <div className="day-arc-card">
             <DayArc prayerTimes={prayerTimes} prayerDoneToday={prayerDoneToday} />
+            {/* Tasbih sits in the card's bottom-right corner (level with Mark
+                prayed, clear of the arc's labels) so it adds no height, and it's
+                there before and after a prayer is marked. Fixed light colours:
+                the card is always dark. */}
+            {onOpenTasbih && (
+              <button type="button" onClick={onOpenTasbih} aria-haspopup="dialog"
+                style={{
+                  position: "absolute", bottom: 26, right: 14, display: "inline-flex", alignItems: "center", gap: 6,
+                  minHeight: 0, padding: "6px 12px", borderRadius: 99, fontSize: 13, fontWeight: 600, fontFamily: "inherit",
+                  color: "#f1efe4", background: "rgba(241,239,228,0.08)", border: "1px solid rgba(241,239,228,0.24)",
+                  boxShadow: "none", cursor: "pointer",
+                }}>
+                <Icon name="dhikr" size={14} /> Tasbih
+              </button>
+            )}
             {nextPrayer && (() => {
               const due = !!nextPrayer.due;
               const accent = PRAYER_COLORS[nextPrayer.name] || "#e0c06a";

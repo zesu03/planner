@@ -8,6 +8,9 @@ export const emptyMuhasabaEntry = () => ({
   quranRead: 0,
   quranPages: "",
   dhikr: false,
+  // Dhikr counted on the tasbih counter that day (a running total). Any
+  // count also ticks `dhikr`; the box can still be ticked by hand.
+  dhikrCount: 0,
   makeupNote: "",
   repentText: "",
   sinTags: [],

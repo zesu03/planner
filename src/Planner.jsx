@@ -25,6 +25,7 @@ import { nextPrayer as computeNextPrayer, parsePrayerMarkParam, allFardDone } fr
 import { normalizeJamaahTime, FARD } from "./lib/jamaah";
 import { normalizeHijriOffset, hijriLabel, ramadanStatus } from "./lib/ramadan";
 import { normalizeQuranGoal } from "./lib/quran";
+import { addDhikrToMuhasaba } from "./lib/tasbih";
 import { dayPhase, prayersToday, focusToday, muhasabaState, yesterdayDua, firstOpenTask, istiqamahStreak, istiqamahActiveToday } from "./lib/daily";
 import { fmtTime, focusStreakDays, STREAK_MILESTONES } from "./lib/focus";
 import { rewardMilestone } from "./lib/feedback";
@@ -52,6 +53,8 @@ const GoalsList = lazy(() => import("./views/GoalsList"));
 const GoalAdd = lazy(() => import("./views/GoalAdd"));
 const GoalDetail = lazy(() => import("./views/GoalDetail"));
 const Muhasaba = lazy(() => import("./views/Muhasaba"));
+// The tasbih counter is a full-screen overlay opened from Prayer / Muhasaba.
+const TasbihCounter = lazy(() => import("./components/TasbihCounter"));
 
 // Fallback shown while a view chunk loads. Mirrors the app's loading style.
 function ViewFallback() {
@@ -486,6 +489,16 @@ export default function Planner({ user }) {
   const goalsHook = useGoals({ applyGoalsUpdate });
 
   const applyMuhasabaUpdate = updateMuhasaba;
+
+  // Tasbih counter — the overlay saves taps in batches to the day's
+  // muhasaba entry (dhikrCount, and ticks the Dhikr box).
+  const [tasbihOpen, setTasbihOpen] = useState(false);
+  const openTasbih = useCallback(() => setTasbihOpen(true), []);
+  const closeTasbih = useCallback(() => setTasbihOpen(false), []);
+  const commitDhikr = useCallback(
+    (n, day) => applyMuhasabaUpdate((m) => addDhikrToMuhasaba(m, day, n)),
+    [applyMuhasabaUpdate],
+  );
   const applyQazaUpdate = updateQaza;
 
   // Qaza ledger — the once-per-load reconcile/settle/heal effect (with the
@@ -1234,6 +1247,7 @@ export default function Planner({ user }) {
           setHijriOffset={setHijriOffset}
           notifications={notifications}
           updateNotifications={updateNotifications}
+          onOpenTasbih={openTasbih}
         />
       )}
 
@@ -1284,6 +1298,7 @@ export default function Planner({ user }) {
           togglePrayerLogOnDay={togglePrayerLogOnDay}
           quranGoal={quranGoal}
           setQuranGoal={setQuranGoal}
+          onOpenTasbih={openTasbih}
         />
       )}
 
@@ -1313,6 +1328,16 @@ export default function Planner({ user }) {
       </Suspense>
         </div>{/* .app-main */}
       </div>{/* .app-shell */}
+
+      {tasbihOpen && (
+        <Suspense fallback={null}>
+          <TasbihCounter
+            onClose={closeTasbih}
+            onCommit={commitDhikr}
+            todayCount={Number(muhasaba[todayStr()]?.dhikrCount) || 0}
+          />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         open={!!confirmState}

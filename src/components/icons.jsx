@@ -11,7 +11,7 @@ import {
   Flame, Repeat, Search, MapPin, Bell, Trophy, Sprout, Pencil,
   Maximize2, Feather, NotebookPen, Sparkles, HandHeart, Mail, AlertTriangle,
   TrendingUp, BookMarked, CheckCircle2, Clock, Plus, CalendarDays, LogOut,
-  SlidersHorizontal,
+  SlidersHorizontal, Undo2, RotateCcw,
 } from "lucide-react";
 
 // Prayer name → time-of-day icon.
@@ -122,6 +122,8 @@ const ICON = {
   calendar: CalendarDays,// excused days
   logout: LogOut,        // sign out
   settings: SlidersHorizontal, // settings rows / dialogs
+  undo: Undo2,           // take back one tap (tasbih)
+  reset: RotateCcw,      // start a count over
 };
 
 export function Icon({ name, size = 16, strokeWidth = 1.9, style, className }) {

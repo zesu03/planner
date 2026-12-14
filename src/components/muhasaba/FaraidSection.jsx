@@ -18,7 +18,11 @@ export default function FaraidSection({
   // Quran tracker: a one-line progress summary ("212/604 · 14/day") and the
   // handler that opens the tracker dialog.
   quranSummary = "Quran tracker", onOpenQuran,
+  // Tasbih counter: opener (passed only when the day is today); the day's
+  // counted total (entry.dhikrCount) shows above the Dhikr box.
+  onOpenTasbih,
 }) {
+  const dhikrCount = Math.max(0, Number(entry.dhikrCount) || 0);
   const noor = "var(--noor)";
   return (
     <Section n="1" title="Fara'id — Obligations" hint="The first thing accounted for on the Day of Judgement is the prayer." accent="#3faa7e">
@@ -100,18 +104,35 @@ export default function FaraidSection({
           </div>
           <PageStepper id="muhasaba-quran" value={entry.quranRead || 0} onChange={(n) => updateEntry({ quranRead: n })} />
         </div>
-        <label style={{
-          display: "flex", alignItems: "center", gap: 7, fontSize: 14,
-          color: "var(--text-secondary)", cursor: "pointer",
-          padding: "10px 12px", background: "var(--color-background-secondary)",
-          border: `0.5px solid ${entry.dhikr ? goldA(60) : "var(--color-border-tertiary)"}`,
-          borderRadius: "var(--border-radius-md)",
-        }}>
-          <input type="checkbox" checked={!!entry.dhikr}
-            onChange={(e) => updateEntry({ dhikr: e.target.checked })}
-            style={{ width: "auto", margin: 0 }} />
-          Dhikr today
-        </label>
+        {/* Dhikr — the tasbih link sits in the empty space above the box
+            (level with the Quran label), so the row keeps its height. */}
+        <div>
+          <div style={{ textAlign: "right", marginBottom: 4, minHeight: 18, fontSize: 12, lineHeight: "18px" }}>
+            {onOpenTasbih ? (
+              <button type="button" onClick={onOpenTasbih} aria-haspopup="dialog" title="Open the tasbih counter"
+                style={{
+                  minWidth: 0, minHeight: 0, padding: 0, background: "transparent", border: "none", boxShadow: "none",
+                  fontSize: 12, fontWeight: 600, color: "var(--gold)", cursor: "pointer", whiteSpace: "nowrap", fontFamily: "inherit",
+                }}>
+                {dhikrCount ? `${dhikrCount} counted` : "Tasbih"} ›
+              </button>
+            ) : dhikrCount > 0 && (
+              <span style={{ color: "var(--text-secondary)", whiteSpace: "nowrap" }}>{dhikrCount} counted</span>
+            )}
+          </div>
+          <label style={{
+            display: "flex", alignItems: "center", gap: 7, fontSize: 14,
+            color: "var(--text-secondary)", cursor: "pointer",
+            padding: "10px 12px", background: "var(--color-background-secondary)",
+            border: `0.5px solid ${entry.dhikr ? goldA(60) : "var(--color-border-tertiary)"}`,
+            borderRadius: "var(--border-radius-md)",
+          }}>
+            <input type="checkbox" checked={!!entry.dhikr}
+              onChange={(e) => updateEntry({ dhikr: e.target.checked })}
+              style={{ width: "auto", margin: 0 }} />
+            Dhikr today
+          </label>
+        </div>
       </div>
       <label style={{ fontSize: 13, color: "var(--text-secondary)", display: "block", marginBottom: 4 }}>Did I miss anything? Make-up plan</label>
       <textarea rows={2} value={entry.makeupNote}

@@ -71,6 +71,27 @@ describe("FaraidSection", () => {
     render(<FaraidSection entry={base()} updateEntry={vi.fn()} dayPrayersDone={[]} dayVoluntaryDone={[]} />);
     expect(screen.queryByRole("button", { name: /fast/i })).toBeNull();
   });
+
+  it("links to the tasbih counter today and shows the day's count", () => {
+    const onOpenTasbih = vi.fn();
+    const { rerender } = render(
+      <FaraidSection entry={base()} updateEntry={vi.fn()} dayPrayersDone={[]} dayVoluntaryDone={[]} onOpenTasbih={onOpenTasbih} />
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Tasbih/ }));
+    expect(onOpenTasbih).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <FaraidSection entry={{ ...base(), dhikr: true, dhikrCount: 133 }} updateEntry={vi.fn()} dayPrayersDone={[]} dayVoluntaryDone={[]} onOpenTasbih={onOpenTasbih} />
+    );
+    expect(screen.getByRole("button", { name: /133 counted/ })).toBeTruthy();
+
+    // A past day: no opener (counting goes to today), just the count.
+    rerender(
+      <FaraidSection entry={{ ...base(), dhikr: true, dhikrCount: 133 }} updateEntry={vi.fn()} dayPrayersDone={[]} dayVoluntaryDone={[]} />
+    );
+    expect(screen.queryByRole("button", { name: /counted|Tasbih/ })).toBeNull();
+    expect(screen.getByText("133 counted")).toBeTruthy();
+  });
 });
 
 describe("ManhiyatSection", () => {

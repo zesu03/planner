@@ -48,6 +48,8 @@ export default function Muhasaba({
   // Quran tracker target (settings.quranGoal, or null) and its setter.
   quranGoal = null,
   setQuranGoal,
+  // Opens the tasbih counter (today only — it counts toward today).
+  onOpenTasbih,
 }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyOpenDay, setHistoryOpenDay] = useState(null);
@@ -287,6 +289,7 @@ export default function Muhasaba({
         onToggleFast={togglePrayerLogOnDay ? () => togglePrayerLogOnDay(FAST_KEY, day) : undefined}
         quranSummary={quranSummary(quranProgress(quranGoal, muhasaba, todayStr()))}
         onOpenQuran={setQuranGoal ? () => setQuranOpen(true) : undefined}
+        onOpenTasbih={isToday ? onOpenTasbih : undefined}
       />
 
       {/* 2. Manhiyat */}
