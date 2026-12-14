@@ -9,7 +9,9 @@
 // Optional:
 //   GEMINI_MODEL              default "gemini-2.5-flash" (free, generous)
 
-import admin from "firebase-admin";
+import { initializeApp, getApps, cert } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
 import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
 import { initServerMonitoring, captureServerError } from "./_monitoring.js";
 import { rateLimitDecision } from "./_ratelimit.js";
@@ -26,18 +28,19 @@ function withTimeout(promise, ms, label) {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
+// Initialise the default firebase-admin app once (modular API — the legacy
+// `admin.*` namespace was removed in firebase-admin v14).
 let _adminInited = false;
-function getAdmin() {
+function initAdmin() {
   if (!_adminInited) {
     const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
     if (!raw) throw new Error("FIREBASE_SERVICE_ACCOUNT not set");
     const decoded = Buffer.from(raw, "base64").toString("utf-8");
-    if (!admin.apps.length) {
-      admin.initializeApp({ credential: admin.credential.cert(JSON.parse(decoded)) });
+    if (!getApps().length) {
+      initializeApp({ credential: cert(JSON.parse(decoded)) });
     }
     _adminInited = true;
   }
-  return admin;
 }
 
 // Persona + posture lives here, separate from the data prompt. This keeps the
@@ -204,7 +207,8 @@ export default async function handler(req, res) {
   if (!m) return res.status(401).json({ error: "Missing bearer token" });
   let uid;
   try {
-    const decoded = await getAdmin().auth().verifyIdToken(m[1]);
+    initAdmin();
+    const decoded = await getAuth().verifyIdToken(m[1]);
     uid = decoded.uid;
   } catch (e) {
     // Log the detail server-side; don't return firebase-admin internals
@@ -224,7 +228,8 @@ export default async function handler(req, res) {
   // calls both slipping through. Fails OPEN on a limiter error so a transient
   // Firestore hiccup never hard-blocks the owner's own reflection.
   try {
-    const db = getAdmin().firestore();
+    initAdmin();
+    const db = getFirestore();
     const rlRef = db.collection("aiRateLimits").doc(uid);
     const rlDay = new Date().toISOString().slice(0, 10);
     const decision = await db.runTransaction(async (tx) => {

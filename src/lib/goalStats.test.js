@@ -3,7 +3,7 @@ import { focusRhythm, goalChecksWindow, lastActivityLabel, focusStatsByTask, tas
 
 // Characterization tests for the GoalDetail derivations, locking the
 // behaviour of the IIFEs relocated out of views/GoalDetail.jsx. "Today" is
-// pinned so the windows are deterministic (TZ=UTC is set by vitest.config.js,
+// pinned so the windows are deterministic (TZ=UTC is set by vitest.config.mjs,
 // so localDateStr yields UTC calendar dates).
 
 const NOW = new Date("2026-08-31T12:00:00Z");

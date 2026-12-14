@@ -47,7 +47,9 @@
 // clobbers a key a concurrent invocation just set, and we never rewrite the
 // dominant-byte-count notifications.prayerTimes blob.
 
-import admin from "firebase-admin";
+import { initializeApp, getApps, cert } from "firebase-admin/app";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
 import { initServerMonitoring, captureServerException, flushMonitoring } from "./_monitoring.js";
 import { toAladhanDate, resolveLocation, aladhanUrl, extractTimes, prayerDisplayName, methodSchoolParam } from "./_prayer.js";
 
@@ -99,18 +101,19 @@ async function getTimesForUser(data, local, cache, ref) {
   return fetched;
 }
 
+// Initialise the default firebase-admin app once (modular API — the legacy
+// `admin.*` namespace was removed in firebase-admin v14).
 let _adminInited = false;
-function getAdmin() {
+function initAdmin() {
   if (!_adminInited) {
     const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
     if (!raw) throw new Error("FIREBASE_SERVICE_ACCOUNT not set");
     const decoded = Buffer.from(raw, "base64").toString("utf-8");
-    if (!admin.apps.length) {
-      admin.initializeApp({ credential: admin.credential.cert(JSON.parse(decoded)) });
+    if (!getApps().length) {
+      initializeApp({ credential: cert(JSON.parse(decoded)) });
     }
     _adminInited = true;
   }
-  return admin;
 }
 
 const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
@@ -220,7 +223,6 @@ async function processUser(userDoc, now, messaging, db, cache) {
     // GCs stale-day keys so lastSentAt stays bounded. Only the keys we win
     // are returned for sending.
     const ref = userDoc.ref;
-    const FieldValue = admin.firestore.FieldValue;
     const claimed = await db.runTransaction(async (tx) => {
       const snap = await tx.get(ref);
       const cur = snap.data()?.notifications?.lastSentAt || {};
@@ -295,7 +297,7 @@ async function processUser(userDoc, now, messaging, db, cache) {
       updates["notifications.fcmTokens"] = Array.from(tokenSet);
     }
     for (const key of releaseKeys) {
-      updates[`notifications.lastSentAt.${key}`] = admin.firestore.FieldValue.delete();
+      updates[`notifications.lastSentAt.${key}`] = FieldValue.delete();
     }
     if (Object.keys(updates).length) await ref.update(updates);
 
@@ -319,8 +321,9 @@ export default async function handler(req, res) {
   if (provided !== expected) return res.status(401).json({ error: "Unauthorized" });
 
   try {
-    const db = getAdmin().firestore();
-    const messaging = getAdmin().messaging();
+    initAdmin();
+    const db = getFirestore();
+    const messaging = getMessaging();
     const now = new Date();
 
     // Single query filtered to opted-in users only. Pre-filtering server-side
@@ -347,7 +350,7 @@ export default async function handler(req, res) {
       at: now.toISOString(),
     });
   } catch (e) {
-    // getAdmin() (bad/missing service account) or the query can throw —
+    // initAdmin() (bad/missing service account) or the query can throw —
     // return a clean 500 instead of an unhandled rejection.
     console.error("notify-prayers handler failed", e?.message || e);
     captureServerException(e, { fn: "notify-prayers", stage: "handler" });

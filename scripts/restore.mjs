@@ -8,7 +8,8 @@
 //   node scripts/restore.mjs <decrypted-backup.json> <uid>            # dry run
 //   node scripts/restore.mjs <decrypted-backup.json> <uid> --apply    # write
 
-import admin from "firebase-admin";
+import { initializeApp, cert } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { readFileSync } from "node:fs";
 
 function getServiceAccount() {
@@ -31,8 +32,8 @@ if (!backupPath || !uid) {
   process.exit(1);
 }
 
-admin.initializeApp({ credential: admin.credential.cert(getServiceAccount()) });
-const db = admin.firestore();
+initializeApp({ credential: cert(getServiceAccount()) });
+const db = getFirestore();
 
 const PRAYERS = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha", "Sunrise", "Tahajjud"];
 const prayerDays = (plog) => PRAYERS.reduce((s, p) => s + (Array.isArray(plog?.[p]) ? plog[p].length : 0), 0);

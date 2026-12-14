@@ -4,7 +4,8 @@
 //
 // Usage: node scripts/lookup-emails.mjs <uid> [uid...]
 
-import admin from "firebase-admin";
+import { initializeApp, cert } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { readFileSync } from "node:fs";
 
 function getServiceAccount() {
@@ -23,7 +24,7 @@ function getServiceAccount() {
   return JSON.parse(Buffer.from(raw, "base64").toString("utf-8"));
 }
 
-admin.initializeApp({ credential: admin.credential.cert(getServiceAccount()) });
+initializeApp({ credential: cert(getServiceAccount()) });
 
 const uids = process.argv.slice(2);
 if (!uids.length) {
@@ -33,7 +34,7 @@ if (!uids.length) {
 
 for (const uid of uids) {
   try {
-    const u = await admin.auth().getUser(uid);
+    const u = await getAuth().getUser(uid);
     console.log(`${uid}`);
     console.log(`   email:   ${u.email || "-"}   name: ${u.displayName || "-"}`);
     console.log(`   created: ${u.metadata.creationTime}`);

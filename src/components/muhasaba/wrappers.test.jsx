@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Render smoke tests for the Muhasaba presentational wrappers extracted out of
 // views/Muhasaba.jsx (Phase 5). These previously had no tests. Rendering works
-// under the `esbuild: { jsx: 'automatic' }` alignment in vitest.config.js, so
+// under the automatic-JSX-runtime alignment (`oxc.jsx`) in vitest.config.mjs, so
 // source components need no React import.
 import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";

@@ -14,7 +14,8 @@
 // backups/CHECKSUM to skip no-change runs. Hashing the whole file never
 // matched (exportedAt changes every run), so every run committed.
 
-import admin from "firebase-admin";
+import { initializeApp, cert } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import { writeFileSync } from "node:fs";
 
@@ -35,12 +36,12 @@ if (!raw) {
   process.exit(1);
 }
 
-admin.initializeApp({
-  credential: admin.credential.cert(
+initializeApp({
+  credential: cert(
     JSON.parse(Buffer.from(raw, "base64").toString("utf-8"))
   ),
 });
-const db = admin.firestore();
+const db = getFirestore();
 
 // Dump a document plus every subcollection under it (one level — the app only
 // nests one deep: users/{uid}/{muhasaba|focusLog}/{id}).

@@ -4,7 +4,8 @@
 //
 // Usage: node scripts/check-live.mjs <uid>
 
-import admin from "firebase-admin";
+import { initializeApp, cert } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { readFileSync } from "node:fs";
 
 function getServiceAccount() {
@@ -20,8 +21,8 @@ function getServiceAccount() {
   return JSON.parse(Buffer.from(raw, "base64").toString("utf-8"));
 }
 
-admin.initializeApp({ credential: admin.credential.cert(getServiceAccount()) });
-const db = admin.firestore();
+initializeApp({ credential: cert(getServiceAccount()) });
+const db = getFirestore();
 
 const uid = process.argv[2];
 if (!uid) { console.error("Usage: node scripts/check-live.mjs <uid>"); process.exit(1); }

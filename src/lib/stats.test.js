@@ -21,7 +21,7 @@ import {
 // views/Stats.jsx (and was entirely untested — the gap the Aug-2026 qaza bug
 // slipped through). "Today" is pinned with fake timers so both the functions'
 // own `new Date()` default and the lib/goals helpers (recurringStreak etc.)
-// are deterministic. TZ=UTC is pinned by vitest.config.js, so localDateStr
+// are deterministic. TZ=UTC is pinned by vitest.config.mjs, so localDateStr
 // yields UTC calendar dates.
 
 const NOW = new Date("2026-08-31T12:00:00Z");

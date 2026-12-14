@@ -23,7 +23,8 @@
 //   scripts). Run on the same machine/timezone you use the app on so "today"
 //   matches the app's day rollover.
 
-import admin from "firebase-admin";
+import { initializeApp, cert } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 import { readFileSync } from "node:fs";
 
 function getServiceAccount() {
@@ -63,8 +64,8 @@ const eachDayBetween = (startStr, endStr) => {
 const isExcused = (day, excused = []) =>
   (excused || []).some((r) => r && r.from <= day && day <= r.to);
 
-admin.initializeApp({ credential: admin.credential.cert(getServiceAccount()) });
-const db = admin.firestore();
+initializeApp({ credential: cert(getServiceAccount()) });
+const db = getFirestore();
 
 const uid = process.argv[2];
 if (!uid) { console.error("Usage: node scripts/diagnose-qaza.mjs <uid>"); process.exit(1); }

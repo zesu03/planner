@@ -12,7 +12,9 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 const counter = () => screen.getByRole("button", { name: /^Count |complete\. Tap/ });
-const tapTimes = (n) => { for (let i = 0; i < n; i++) fireEvent.click(counter()); };
+// The tap target is the same DOM node across renders — look it up once
+// (getByRole per tap is slow enough to time out a 100-tap test under load).
+const tapTimes = (n) => { const btn = counter(); for (let i = 0; i < n; i++) fireEvent.click(btn); };
 
 function setup(over = {}) {
   const props = { onClose: vi.fn(), onCommit: vi.fn(), todayCount: 0, ...over };

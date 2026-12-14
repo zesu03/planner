@@ -17,7 +17,7 @@ describe("dateInTimeZone — the calendar day at a prayer location", () => {
   });
 });
 
-// TZ is pinned to UTC by vitest.config.js, so local == UTC here and the
+// TZ is pinned to UTC by vitest.config.mjs, so local == UTC here and the
 // "today"-relative assertions below are exact.
 beforeAll(() => {
   vi.useFakeTimers();

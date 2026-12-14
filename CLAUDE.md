@@ -10,8 +10,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `npm test` — run the Vitest unit suite once (`npm run test:watch` for watch mode)
 - `vercel dev` — run Vite **and** the `api/` serverless functions together (port 3000). Required for testing the Gemini reflection endpoint locally; `npm run dev` will 404 on `/api/*`.
 
-**Testing:** Vitest (`vitest.config.js`, `node` env default, `TZ=UTC` pinned, config
-kept separate from `vite.config.js` so the PWA plugin doesn't run in tests). Tests
+**Testing:** Vitest (`vitest.config.mjs`, `node` env default, `TZ=UTC` pinned, config
+kept separate from `vite.config.mjs` so the PWA plugin doesn't run in tests). Tests
 are co-located as `src/**/*.test.{js,jsx}` and cover: the pure `lib/` helpers, the
 sync engine's write-safety reducers (`lib/sync.js` — extracted from `useFirestore`
 so the invariants are testable; the hook wires them into the live path, no parallel
@@ -22,14 +22,17 @@ jsdom via a `// @vitest-environment jsdom` docblock. A real Firestore-emulator s
 is deferred (needs Java + firebase-tools). When you change a `lib/` helper, a sync
 invariant, or the hook's write/subscribe behaviour, update its test.
 
-**Component render tests** are supported: `vitest.config.js` sets `esbuild: { jsx:
-'automatic' }` so the test transform matches the app's Vite build — source
+**Component render tests** are supported: `vitest.config.mjs` sets `oxc: { jsx: {
+runtime: 'automatic' } }` (Vite 8 transforms with Oxc; the old `esbuild.jsx` option
+is ignored) so the test transform matches the app's Vite build — source
 components (which never `import React`) mount under `@testing-library/react`
 without a React import. Presentational components extracted from a view get a
 `// @vitest-environment jsdom` render test that asserts they render and that
 each interaction routes through the passed callback (see `components/muhasaba/*.test.jsx`).
 
 There is still no linter or type-checker configured. Don't add one without asking.
+
+**Toolchain / runtime:** Vite 8 (Rolldown + Oxc), Vitest 5, vite-plugin-pwa 2, Node **24** — `package.json` `engines.node: "24.x"` selects the Vercel runtime, and both GitHub workflows (CI, backup) use 24. firebase-admin is v14, which **removed the legacy `admin.*` namespace**: server code (`api/`, `scripts/`) uses the modular entry points (`firebase-admin/app` → `initializeApp`/`cert`/`getApps`, `/firestore` → `getFirestore`/`FieldValue`, `/auth`, `/messaging`, `/security-rules`). Configs are `.mjs` because they use ESM syntax and the project isn't `"type": "module"`. `package.json` `overrides` pins `workbox-build`'s `glob` to ^14 (clears the glob/minimatch audit findings; workbox-build only calls `globSync`) — drop it once workbox-build ships a newer glob. Firebase client is v13: its Firestore bundles `re2js` (~150 KB raw, only used by pipeline regex functions this app doesn't call), which is most of the entry chunk's growth from v10.
 
 The **service worker is build-only**: vite-plugin-pwa compiles `src/sw.js` → `dist/sw.js` during `npm run build` (with the Workbox precache manifest injected). `npm run dev` does **not** serve it, so offline boot and background FCM pushes can't be tested against the dev server — use `npm run build && npm run preview` (or a deploy) for anything touching the SW.
 
@@ -325,7 +328,7 @@ If you simplify it to `/(.*)`, `vercel dev` will swallow `/src/main.jsx` request
 
 **One service worker, [src/sw.js](src/sw.js), owns root scope `/` and does two jobs:** app-shell precache (offline boot) and FCM background push. They share one SW because only one can control `/`.
 
-- **Build via [vite.config.js](vite.config.js)** with `strategies: 'injectManifest'` — `src/sw.js` is hand-authored and Workbox only injects the precache list (`self.__WB_MANIFEST`) at build time. `generateSW` mode can't express the FCM handler, so injectManifest is mandatory.
+- **Build via [vite.config.mjs](vite.config.mjs)** with `strategies: 'injectManifest'` — `src/sw.js` is hand-authored and Workbox only injects the precache list (`self.__WB_MANIFEST`) at build time. `generateSW` mode can't express the FCM handler, so injectManifest is mandatory.
 - **Firebase config is Vite-env-injected** (`import.meta.env.VITE_FIREBASE_*` inlined at build), not passed on the registration query string like the old SW. The values aren't secrets — they already ship in the client bundle.
 - **`registerType: 'autoUpdate'`** — a new deploy's SW takes over on the next load with no prompt. No in-app update toast yet.
 - **Old-SW cleanup**: [src/App.jsx](src/App.jsx) runs a one-shot `unregister('/firebase-messaging-sw.js')` on mount so existing users don't keep the dead FCM-only worker. Safe to remove once all installs have cycled.

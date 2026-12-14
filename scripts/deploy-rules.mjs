@@ -11,7 +11,8 @@
 //   node scripts/deploy-rules.mjs            # dry run: show live vs new
 //   node scripts/deploy-rules.mjs --apply    # release firestore.rules
 
-import admin from "firebase-admin";
+import { initializeApp, cert } from "firebase-admin/app";
+import { getSecurityRules } from "firebase-admin/security-rules";
 import { readFileSync, writeFileSync } from "node:fs";
 
 function getServiceAccount() {
@@ -28,8 +29,8 @@ function getServiceAccount() {
 }
 
 const apply = process.argv.includes("--apply");
-admin.initializeApp({ credential: admin.credential.cert(getServiceAccount()) });
-const sr = admin.securityRules();
+initializeApp({ credential: cert(getServiceAccount()) });
+const sr = getSecurityRules();
 
 const newSource = readFileSync("firestore.rules", "utf-8");
 

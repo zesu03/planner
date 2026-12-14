@@ -3,7 +3,7 @@
 //
 // Runs AFTER `vite build` (see the `build` script in package.json), so it copies
 // into the already-emitted dist/ folder. Crucially it does NOT go through Vite's
-// public/ folder: the PWA precache globs **/*.html (vite.config.js), and one of
+// public/ folder: the PWA precache globs **/*.html (vite.config.mjs), and one of
 // these study docs is ~1.5 MB — we don't want them in the service-worker precache.
 // Copying post-build keeps them served statically but out of the SW manifest.
 //
